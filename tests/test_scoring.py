@@ -1,0 +1,77 @@
+from specwright import scoring
+from specwright.miners import cosmetic_copy
+
+CLASSES = {"r1": "ref", "r2": "ref", "m1": "mutant", "m2": "mutant", "m3": "mutant", "m4": "mutant"}
+
+
+def row(fails):
+    return {v: v not in fails for v in CLASSES}
+
+
+def test_false_alarm_on_any_correct_reference_scores_zero():
+    out = scoring.challenge_scores({"a": row({"r2", "m1", "m2", "m3", "m4"})}, CLASSES)
+    assert out["a"]["valid"] is False and out["a"]["score"] == 0.0 and out["a"]["false_alarms"] == ["r2"]
+
+
+def test_perfect_unique_suite_scores_one():
+    assert scoring.challenge_scores({"a": row({"m1", "m2", "m3", "m4"})}, CLASSES)["a"]["score"] == 1.0
+
+
+def test_each_mutant_point_is_split_among_its_killers():
+    out = scoring.challenge_scores({"a": row({"m1", "m2"}), "b": row({"m2", "m3"})}, CLASSES)
+    # a: m1 alone (1) + m2 shared (1/2) over 4 mutants; b: m2 shared + m3 alone
+    assert out["a"]["score"] == out["b"]["score"] == 1.5 / 4
+
+
+def test_invalid_suites_do_not_dilute_valid_killers():
+    out = scoring.challenge_scores({"a": row({"m1"}), "bad": row({"r1", "m1"})}, CLASSES)
+    assert out["a"]["score"] == 1 / 4 and out["bad"]["score"] == 0.0
+
+
+def test_weights_pay_only_the_margin_over_the_baseline():
+    w = scoring.weights({"good": 0.6, "ok": 0.4, "copy_of_baseline": 0.3, "bad": 0.0}, 0.3, "owner")
+    assert set(w) == {"good", "ok"}
+    assert abs(w["good"] - 0.09 / 0.10) < 1e-9 and abs(w["ok"] - 0.01 / 0.10) < 1e-9
+
+
+def test_nobody_beats_baseline_means_all_weight_to_owner_burn():
+    assert scoring.weights({"a": 0.2, "b": 0.1}, 0.3, "owner") == {"owner": 1.0}
+
+
+def test_moving_average():
+    assert scoring.ema(None, 0.5) == 0.5
+    assert abs(scoring.ema(0.5, 1.0) - 0.55) < 1e-12
+
+
+SUITE = '''pragma solidity 0.8.28;
+import "./Base.sol";
+contract Suite is Base {
+    function test_a() public { t.transfer(BOB, 1); assert(t.balanceOf(BOB) == 1); }
+    function test_b() public { vm.expectRevert(); vm.prank(ALICE); t.transfer(BOB, 1); }
+}
+'''
+OTHER = SUITE.replace("BOB, 1); assert(t.balanceOf(BOB) == 1)", "CAROL, 9); assert(t.balanceOf(CAROL) == 9)")
+
+
+def test_duplicate_in_round_keeps_earliest_commitment():
+    entries = [scoring.Entry("sybil", 12, cosmetic_copy(SUITE)), scoring.Entry("honest", 10, SUITE)]
+    assert scoring.exclusions(entries, {}, 1) == {"sybil": "duplicate of honest (committed at block 10)"}
+
+
+def test_distinct_suites_are_not_duplicates():
+    entries = [scoring.Entry("a", 10, SUITE), scoring.Entry("b", 11, OTHER)]
+    assert scoring.exclusions(entries, {}, 1) == {}
+
+
+def test_replay_of_another_hotkeys_earlier_suite_is_excluded():
+    history = {}
+    first = [scoring.Entry("honest", 10, SUITE)]
+    scoring.remember(history, first, {}, 1)
+    out = scoring.exclusions([scoring.Entry("replayer", 50, cosmetic_copy(SUITE))], history, 2)
+    assert out == {"replayer": "replay of honest from round 1"}
+
+
+def test_reusing_your_own_earlier_suite_is_allowed():
+    history = {}
+    scoring.remember(history, [scoring.Entry("honest", 10, SUITE)], {}, 1)
+    assert scoring.exclusions([scoring.Entry("honest", 60, SUITE)], history, 2) == {}
