@@ -62,7 +62,8 @@ def score_round(state: ValidatorState, pack: Pack, subs: list[Submission], deadl
                 passed[who] = run.passed
 
     for who, rec in scoring.challenge_scores(passed, pack.classes).items():
-        rec["reason"] = "ok" if rec["valid"] else "false alarm on a correct reference"
+        rec["reason"] = ("false alarm on a correct reference" if not rec["valid"]
+                         else f"valid, catches {rec['kills']}/{rec['mutants']} mutants")
         report[who] = rec
 
     base = report.get(scoring.BASELINE, {}).get("score", 0.0)
