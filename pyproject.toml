@@ -1,0 +1,12 @@
+[project]
+name = "specwright"
+version = "0.1.0"
+description = "Bittensor subnet: miners write executable specifications (Foundry suites) for Solidity contracts"
+requires-python = ">=3.10"
+dependencies = ["bittensor==11.3.7"]
+
+[project.optional-dependencies]
+test = ["pytest==8.4.2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
