@@ -1,0 +1,54 @@
+01:12:35 run dir runs/20261203-011211; chain block 8
+01:12:50 subnet registered: netuid 2
+01:13:26 registered validator + 8 miners by PoW, validator staked 20 TAO
+01:13:32 round 1: pack committed at block 187; deadline block 347; hidden set sealed to drand round 34483298; shown code is a ref
+01:13:45 round 1: 6 miners committed by block 237
+01:14:22 round 1: deadline passed at block 355; copycat committed late; suites revealed
+01:14:31 round 1: weights set at block 385 (commit-reveal): honest=1.000
+01:14:31    honest       score 0.875  valid, catches 12/12 mutants
+01:14:31    __baseline__ score 0.125  valid, catches 3/12 mutants
+01:14:31    fingerprint  score 0.000  static check: forbidden: code introspection
+01:14:31    replayer     score 0.000  no commitment
+01:14:31    copycat      score 0.000  late commitment (block 349 > deadline 347)
+01:14:31    sybil        score 0.000  duplicate of honest (committed at block 195)
+01:14:31    pinned       score 0.000  false alarm on a correct reference
+01:14:31    always_fail  score 0.000  false alarm on a correct reference
+01:14:31    empty        score 0.000  valid, catches 0/12 mutants
+01:14:38 round 2: pack committed at block 398; deadline block 558; hidden set sealed to drand round 34483319; shown code is a ref
+01:14:52 round 2: 7 miners committed by block 454
+01:15:27 round 2: deadline passed at block 567; copycat committed late; suites revealed
+01:15:36 round 2: weights set at block 598 (commit-reveal): honest=1.000
+01:15:36    honest       score 0.792  valid, catches 12/12 mutants
+01:15:36    __baseline__ score 0.208  valid, catches 5/12 mutants
+01:15:36    fingerprint  score 0.000  static check: forbidden: code introspection
+01:15:36    copycat      score 0.000  late commitment (block 560 > deadline 558)
+01:15:36    sybil        score 0.000  replay of honest from round 1
+01:15:36    replayer     score 0.000  replay of honest from round 1
+01:15:36    pinned       score 0.000  false alarm on a correct reference
+01:15:36    always_fail  score 0.000  false alarm on a correct reference
+01:15:36    empty        score 0.000  valid, catches 0/12 mutants
+01:15:43 round 3: pack committed at block 611; deadline block 771; hidden set sealed to drand round 34483341; shown code is a ref
+01:15:58 round 3: 7 miners committed by block 667
+01:16:33 round 3: deadline passed at block 781; copycat committed late; suites revealed
+01:16:46 round 3: weights set at block 824 (commit-reveal): honest=1.000
+01:16:46    honest       score 0.875  valid, catches 12/12 mutants
+01:16:46    __baseline__ score 0.125  valid, catches 3/12 mutants
+01:16:46    fingerprint  score 0.000  static check: forbidden: code introspection
+01:16:46    copycat      score 0.000  late commitment (block 773 > deadline 771)
+01:16:46    sybil        score 0.000  replay of honest from round 1
+01:16:46    replayer     score 0.000  replay of honest from round 1
+01:16:46    pinned       score 0.000  false alarm on a correct reference
+01:16:46    always_fail  score 0.000  false alarm on a correct reference
+01:16:46    empty        score 0.000  valid, catches 0/12 mutants
+01:16:46 waiting for the weights reveal and an epoch
+01:16:46 uid  0 owner        incentive 0.0000  dividends 0.0000
+01:16:46 uid  1 validator    incentive 0.0000  dividends 1.0000
+01:16:46 uid  2 honest       incentive 1.0000  dividends 0.0000
+01:16:46 uid  3 sybil        incentive 0.0000  dividends 0.0000
+01:16:46 uid  4 pinned       incentive 0.0000  dividends 0.0000
+01:16:46 uid  5 always_fail  incentive 0.0000  dividends 0.0000
+01:16:46 uid  6 empty        incentive 0.0000  dividends 0.0000
+01:16:46 uid  7 fingerprint  incentive 0.0000  dividends 0.0000
+01:16:46 uid  8 replayer     incentive 0.0000  dividends 0.0000
+01:16:46 uid  9 copycat      incentive 0.0000  dividends 0.0000
+01:16:46 metagraph read at block 825; summary in runs/20261203-011211/summary.json

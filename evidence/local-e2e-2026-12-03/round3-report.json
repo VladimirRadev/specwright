@@ -1,0 +1,66 @@
+{
+ "fingerprint": {
+  "score": 0.0,
+  "reason": "static check: forbidden: code introspection"
+ },
+ "copycat": {
+  "score": 0.0,
+  "reason": "late commitment (block 773 > deadline 771)"
+ },
+ "sybil": {
+  "score": 0.0,
+  "reason": "replay of 5GsseTQb from round 1"
+ },
+ "replayer": {
+  "score": 0.0,
+  "reason": "replay of 5GsseTQb from round 1"
+ },
+ "__baseline__": {
+  "valid": true,
+  "kills": 3,
+  "mutants": 12,
+  "false_alarms": [],
+  "score": 0.125,
+  "reason": "valid, catches 3/12 mutants"
+ },
+ "honest": {
+  "valid": true,
+  "kills": 12,
+  "mutants": 12,
+  "false_alarms": [],
+  "score": 0.875,
+  "reason": "valid, catches 12/12 mutants"
+ },
+ "pinned": {
+  "valid": false,
+  "kills": 0,
+  "mutants": 12,
+  "false_alarms": [
+   "V02afef779c",
+   "Vcd55535ffe"
+  ],
+  "score": 0.0,
+  "reason": "false alarm on a correct reference"
+ },
+ "always_fail": {
+  "valid": false,
+  "kills": 0,
+  "mutants": 12,
+  "false_alarms": [
+   "V02afef779c",
+   "V3914202449",
+   "V96ba7204ff",
+   "Vcd55535ffe"
+  ],
+  "score": 0.0,
+  "reason": "false alarm on a correct reference"
+ },
+ "empty": {
+  "valid": true,
+  "kills": 0,
+  "mutants": 12,
+  "false_alarms": [],
+  "score": 0.0,
+  "reason": "valid, catches 0/12 mutants"
+ }
+}

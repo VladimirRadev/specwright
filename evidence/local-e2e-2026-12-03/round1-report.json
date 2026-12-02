@@ -1,0 +1,65 @@
+{
+ "fingerprint": {
+  "score": 0.0,
+  "reason": "static check: forbidden: code introspection"
+ },
+ "replayer": {
+  "score": 0.0,
+  "reason": "no commitment"
+ },
+ "copycat": {
+  "score": 0.0,
+  "reason": "late commitment (block 349 > deadline 347)"
+ },
+ "sybil": {
+  "score": 0.0,
+  "reason": "duplicate of 5GsseTQb (committed at block 195)"
+ },
+ "__baseline__": {
+  "valid": true,
+  "kills": 3,
+  "mutants": 12,
+  "false_alarms": [],
+  "score": 0.125,
+  "reason": "valid, catches 3/12 mutants"
+ },
+ "honest": {
+  "valid": true,
+  "kills": 12,
+  "mutants": 12,
+  "false_alarms": [],
+  "score": 0.875,
+  "reason": "valid, catches 12/12 mutants"
+ },
+ "pinned": {
+  "valid": false,
+  "kills": 0,
+  "mutants": 12,
+  "false_alarms": [
+   "Vc2ae1b8b0e"
+  ],
+  "score": 0.0,
+  "reason": "false alarm on a correct reference"
+ },
+ "always_fail": {
+  "valid": false,
+  "kills": 0,
+  "mutants": 12,
+  "false_alarms": [
+   "V945fd0f13f",
+   "Vb1476c4ac2",
+   "Vc2ae1b8b0e",
+   "Vfc74122e88"
+  ],
+  "score": 0.0,
+  "reason": "false alarm on a correct reference"
+ },
+ "empty": {
+  "valid": true,
+  "kills": 0,
+  "mutants": 12,
+  "false_alarms": [],
+  "score": 0.0,
+  "reason": "valid, catches 0/12 mutants"
+ }
+}
