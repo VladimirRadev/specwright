@@ -1,0 +1,78 @@
+22:28:44 run dir runs/20261203-222808; chain block 12
+22:29:43 subnet registered: netuid 2
+22:30:22 registered validator + 9 miners by PoW, validator staked 20 TAO
+22:30:45 round 1: pack committed by the owner hotkey; deadline block 531, reveal end 611; hidden set sealed to drand round 34508853
+22:31:04 round 1: 7 miners committed by block 441
+22:31:37 round 1: deadline passed at block 542; suites revealed; copycat copied the honest reveal
+22:33:11 round 1: weights set at block 612 (commit-reveal): honest=1.000
+22:33:12    honest               score 0.377  valid, catches 19/19 mutants
+22:33:12    public answer suite  score 0.325  valid, catches 18/19 mutants
+22:33:12    public template      score 0.298  valid, catches 17/19 mutants
+22:33:12    replayer             score 0.000  no commitment
+22:33:12    copycat              score 0.000  late commitment (block 537 > deadline 531)
+22:33:12    copier               score 0.000  replay of public answer suite from round 0
+22:33:12    fingerprint          score 0.000  static check: forbidden address member: code
+22:33:12    sybil                score 0.000  same results as honest
+22:33:12    pinned               score 0.000  false alarm on a correct reference
+22:33:12    always_fail          score 0.000  false alarm on a correct reference
+22:33:12    empty                score 0.000  valid, catches 0/19 mutants
+22:33:34 round 2: pack committed by the owner hotkey; deadline block 1049, reveal end 1129; hidden set sealed to drand round 34508910
+22:33:56 round 2: 8 miners committed by block 964
+22:34:28 round 2: deadline passed at block 1061; suites revealed; copycat copied the honest reveal
+22:35:52   validator step attempt 1: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:36:03   validator step attempt 2: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:36:14   validator step attempt 3: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:36:27   validator step attempt 4: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:36:42   validator step attempt 5: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:36:53   validator step attempt 6: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:37:06   validator step attempt 7: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:37:17   validator step attempt 8: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:37:28   validator step attempt 9: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:37:45   validator step attempt 10: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:37:56   validator step attempt 11: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:38:09   validator step attempt 12: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:38:20   validator step attempt 13: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:38:31   validator step attempt 14: set_weights failed: The pool marked the extrinsic invalid after submission.
+22:38:36   validator step attempt 15: set_weights failed: Reveal round is older than the most recently stored DRAND round.
+22:38:47 round 2: weights set at block 1830 (commit-reveal): honest=1.000
+22:38:47    honest               score 0.380  valid, catches 18/18 mutants
+22:38:47    public answer suite  score 0.324  valid, catches 17/18 mutants
+22:38:47    public template      score 0.296  valid, catches 16/18 mutants
+22:38:47    copycat              score 0.000  late commitment (block 1056 > deadline 1049)
+22:38:47    sybil                score 0.000  replay of honest from round 1
+22:38:47    copier               score 0.000  replay of public answer suite from round 0
+22:38:47    replayer             score 0.000  replay of honest from round 1
+22:38:47    fingerprint          score 0.000  static check: forbidden address member: code
+22:38:47    pinned               score 0.000  false alarm on a correct reference
+22:38:47    always_fail          score 0.000  false alarm on a correct reference
+22:38:47    empty                score 0.000  valid, catches 0/18 mutants
+22:39:08 round 3: pack committed by the owner hotkey; deadline block 2060, reveal end 2140; hidden set sealed to drand round 34509021
+22:39:32 round 3: 8 miners committed by block 1980
+22:40:01 round 3: deadline passed at block 2068; suites revealed; copycat copied the honest reveal
+22:40:52   validator step attempt 1: set_weights failed: Reveal round is older than the most recently stored DRAND round.
+22:40:57   validator step attempt 2: set_weights failed: Reveal round is older than the most recently stored DRAND round.
+22:41:06 round 3: weights set at block 2259 (commit-reveal): honest=1.000
+22:41:06    honest               score 0.380  valid, catches 18/18 mutants
+22:41:06    public answer suite  score 0.324  valid, catches 17/18 mutants
+22:41:06    public template      score 0.296  valid, catches 16/18 mutants
+22:41:06    copycat              score 0.000  late commitment (block 2064 > deadline 2060)
+22:41:06    sybil                score 0.000  replay of honest from round 1
+22:41:07    copier               score 0.000  replay of public answer suite from round 0
+22:41:07    replayer             score 0.000  replay of honest from round 1
+22:41:07    fingerprint          score 0.000  static check: forbidden address member: code
+22:41:07    pinned               score 0.000  false alarm on a correct reference
+22:41:07    always_fail          score 0.000  false alarm on a correct reference
+22:41:07    empty                score 0.000  valid, catches 0/18 mutants
+22:41:07 waiting for the weights reveal and an epoch
+22:41:09 uid  0 owner        incentive 0.0000  dividends 0.0000
+22:41:09 uid  1 validator    incentive 0.0000  dividends 1.0000
+22:41:09 uid  2 honest       incentive 1.0000  dividends 0.0000
+22:41:09 uid  3 sybil        incentive 0.0000  dividends 0.0000
+22:41:09 uid  4 copier       incentive 0.0000  dividends 0.0000
+22:41:09 uid  5 pinned       incentive 0.0000  dividends 0.0000
+22:41:09 uid  6 always_fail  incentive 0.0000  dividends 0.0000
+22:41:09 uid  7 empty        incentive 0.0000  dividends 0.0000
+22:41:09 uid  8 fingerprint  incentive 0.0000  dividends 0.0000
+22:41:09 uid  9 replayer     incentive 0.0000  dividends 0.0000
+22:41:09 uid 10 copycat      incentive 0.0000  dividends 0.0000
+22:41:09 metagraph read at block 2273; summary in runs/20261203-222808/summary.json

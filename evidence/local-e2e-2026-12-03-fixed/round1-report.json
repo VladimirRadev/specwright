@@ -1,0 +1,78 @@
+{
+ "5HGHP7cydHdA6ybpTgmHD8ZwLPzTjRpqkrhLBaHGL1jsTyQB": {
+  "score": 0.0,
+  "reason": "no commitment"
+ },
+ "5FUTTtyB4NQYvQnydeR7KyWJv6kYoyf3J1sVTV3QALPmuyu4": {
+  "score": 0.0,
+  "reason": "late commitment (block 537 > deadline 531)"
+ },
+ "5GgyRUcoo1AoCyxg5eEcNwSsSK8gFtfsuUvFtionBQySs1Wx": {
+  "score": 0.0,
+  "reason": "replay of public answer suite from round 0"
+ },
+ "5D59Zjbq7XGyYeugaN9DKx9CCtaipDbhPHa5HaLpPKU38my2": {
+  "score": 0.0,
+  "reason": "static check: forbidden address member: code"
+ },
+ "5Fh7YxvVx2PNdF2fTeysVwzaFKk39TKc14ETzdPEv4aNuUpK": {
+  "score": 0.0,
+  "reason": "same results as 5HbjA3DcrQM41CRK8qRQdEZ888kQ4chPQm8VyYg7zhH7RkDi"
+ },
+ "public template": {
+  "valid": true,
+  "kills": 17,
+  "mutants": 19,
+  "false_alarms": [],
+  "score": 0.2982456140350877,
+  "reason": "valid, catches 17/19 mutants"
+ },
+ "public answer suite": {
+  "valid": true,
+  "kills": 18,
+  "mutants": 19,
+  "false_alarms": [],
+  "score": 0.3245614035087719,
+  "reason": "valid, catches 18/19 mutants"
+ },
+ "5HbjA3DcrQM41CRK8qRQdEZ888kQ4chPQm8VyYg7zhH7RkDi": {
+  "valid": true,
+  "kills": 19,
+  "mutants": 19,
+  "false_alarms": [],
+  "score": 0.3771929824561403,
+  "reason": "valid, catches 19/19 mutants"
+ },
+ "5GN3crQEQQyd18nj34BXnffCVE5m5EojHtU7rWE1Z9CbedMH": {
+  "valid": false,
+  "kills": 0,
+  "mutants": 19,
+  "false_alarms": [
+   "V2b06f6eda4",
+   "Vc50038620c",
+   "Ve596fdbf7e"
+  ],
+  "score": 0.0,
+  "reason": "false alarm on a correct reference"
+ },
+ "5F1K2Mbnz9YJJgHPU43DRpR3cwR4UonVqFuJVdpeWnyt7QCF": {
+  "valid": false,
+  "kills": 0,
+  "mutants": 19,
+  "false_alarms": [
+   "V2b06f6eda4",
+   "Vc50038620c",
+   "Ve596fdbf7e"
+  ],
+  "score": 0.0,
+  "reason": "false alarm on a correct reference"
+ },
+ "5FCWEqE8ibrUsmiuznRiGXdTuMkFfgZ4rDCQk3UfaRkWKyNi": {
+  "valid": true,
+  "kills": 0,
+  "mutants": 19,
+  "false_alarms": [],
+  "score": 0.0,
+  "reason": "valid, catches 0/19 mutants"
+ }
+}

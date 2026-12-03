@@ -1,0 +1,13 @@
+{
+ "5E1ZLiYAo9H3ihXixUbC29T5oKSHZqnbZKcXg9Lm3esSpCJ5": "owner",
+ "5E4fmpGE8TozDBvdM73cciHzV4zcJE47JF9xYLyL3dhp6Q6y": "validator",
+ "5HbjA3DcrQM41CRK8qRQdEZ888kQ4chPQm8VyYg7zhH7RkDi": "honest",
+ "5Fh7YxvVx2PNdF2fTeysVwzaFKk39TKc14ETzdPEv4aNuUpK": "sybil",
+ "5GgyRUcoo1AoCyxg5eEcNwSsSK8gFtfsuUvFtionBQySs1Wx": "copier",
+ "5GN3crQEQQyd18nj34BXnffCVE5m5EojHtU7rWE1Z9CbedMH": "pinned",
+ "5F1K2Mbnz9YJJgHPU43DRpR3cwR4UonVqFuJVdpeWnyt7QCF": "always_fail",
+ "5FCWEqE8ibrUsmiuznRiGXdTuMkFfgZ4rDCQk3UfaRkWKyNi": "empty",
+ "5D59Zjbq7XGyYeugaN9DKx9CCtaipDbhPHa5HaLpPKU38my2": "fingerprint",
+ "5HGHP7cydHdA6ybpTgmHD8ZwLPzTjRpqkrhLBaHGL1jsTyQB": "replayer",
+ "5FUTTtyB4NQYvQnydeR7KyWJv6kYoyf3J1sVTV3QALPmuyu4": "copycat"
+}

@@ -1,0 +1,83 @@
+{
+ "netuid": 2,
+ "block": 2273,
+ "neurons": [
+  {
+   "uid": 0,
+   "role": "owner",
+   "incentive": 0.0,
+   "dividends": 0.0,
+   "average_score": null
+  },
+  {
+   "uid": 1,
+   "role": "validator",
+   "incentive": 0.0,
+   "dividends": 1.0,
+   "average_score": null
+  },
+  {
+   "uid": 2,
+   "role": "honest",
+   "incentive": 1.0,
+   "dividends": 0.0,
+   "average_score": 0.3776559454191033
+  },
+  {
+   "uid": 3,
+   "role": "sybil",
+   "incentive": 0.0,
+   "dividends": 0.0,
+   "average_score": 0.0
+  },
+  {
+   "uid": 4,
+   "role": "copier",
+   "incentive": 0.0,
+   "dividends": 0.0,
+   "average_score": 0.0
+  },
+  {
+   "uid": 5,
+   "role": "pinned",
+   "incentive": 0.0,
+   "dividends": 0.0,
+   "average_score": 0.0
+  },
+  {
+   "uid": 6,
+   "role": "always_fail",
+   "incentive": 0.0,
+   "dividends": 0.0,
+   "average_score": 0.0
+  },
+  {
+   "uid": 7,
+   "role": "empty",
+   "incentive": 0.0,
+   "dividends": 0.0,
+   "average_score": 0.0
+  },
+  {
+   "uid": 8,
+   "role": "fingerprint",
+   "incentive": 0.0,
+   "dividends": 0.0,
+   "average_score": 0.0
+  },
+  {
+   "uid": 9,
+   "role": "replayer",
+   "incentive": 0.0,
+   "dividends": 0.0,
+   "average_score": 0.0
+  },
+  {
+   "uid": 10,
+   "role": "copycat",
+   "incentive": 0.0,
+   "dividends": 0.0,
+   "average_score": 0.0
+  }
+ ]
+}

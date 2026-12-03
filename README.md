@@ -126,6 +126,10 @@ python scripts/e2e_local.py 3       # subnet setup + 3 rounds with the real neur
 scripts/localnet.sh down            # stops the chain and deletes its state (~35 MB per minute)
 ```
 
+Evidence of the local run after the review fixes: `evidence/local-e2e-2026-12-03-fixed/` (log, per-round
+reports keyed by hotkey, `names.json` mapping hotkeys to roles, final metagraph). `evidence/local-e2e-2026-12-03/`
+is the earlier run, before the fixes.
+
 If your shell exports a foreign `PYTHONPATH` (ROS does), run Python with `env -u PYTHONPATH`. The owner needs
 its private answer suite at `~/.config/hackathons/bittensor/erc20_private_answer.t.sol` (or `SW_PRIVATE_ANSWER`);
 without it the local run certifies with the test stand-in `tests/certifier_for_tests.t.sol`.
