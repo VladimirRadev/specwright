@@ -37,6 +37,8 @@ EXTRA = {
     "second contract": H + "function test_x() public {}\n}\ncontract Other {}\n",
     "modifier": H + "modifier m() { _; }\nfunction test_x() public m {}\n}\n",
     "unlisted cheat code": H + "function test_x() public { vm.envString(\"HOME\"); }\n}\n",
+    "inline forge config": H + "/// forge-config: default.fuzz.runs = 100000000\n"
+                               "function test_x(uint256 a) public pure { assert(a == a); }\n}\n",
 }
 
 
