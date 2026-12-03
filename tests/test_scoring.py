@@ -53,9 +53,12 @@ contract Suite is Base {
 OTHER = SUITE.replace("BOB, 1); assert(t.balanceOf(BOB) == 1)", "CAROL, 9); assert(t.balanceOf(CAROL) == 9)")
 
 
-def test_duplicate_in_round_keeps_earliest_commitment():
-    entries = [scoring.Entry("sybil", 12, cosmetic_copy(SUITE)), scoring.Entry("honest", 10, SUITE)]
-    assert scoring.exclusions(entries, {}, 1) == {"sybil": "duplicate of honest (committed at block 10)"}
+def test_identical_results_are_one_entry_and_the_earliest_commitment_keeps_it():
+    rows = {"sybil": row({"m1"}), "honest": row({"m1"}), "other": row({"m2"}), scoring.PUBLIC_ANSWER: row({"m3"})}
+    out = scoring.behaviour_duplicates(rows, {"sybil": 12, "honest": 10, "other": 11, "copier": 13})
+    assert out == {"sybil": "honest"}
+    out = scoring.behaviour_duplicates({**rows, "copier": row({"m3"})}, {"honest": 10, "copier": 5})
+    assert out["copier"] == scoring.PUBLIC_ANSWER  # public suites count as committed before everyone
 
 
 def test_distinct_suites_are_not_duplicates():
@@ -66,12 +69,12 @@ def test_distinct_suites_are_not_duplicates():
 def test_replay_of_another_hotkeys_earlier_suite_is_excluded():
     history = {}
     first = [scoring.Entry("honest", 10, SUITE)]
-    scoring.remember(history, first, {}, 1)
+    scoring.remember(history, first, 1)
     out = scoring.exclusions([scoring.Entry("replayer", 50, cosmetic_copy(SUITE))], history, 2)
     assert out == {"replayer": "replay of honest from round 1"}
 
 
 def test_reusing_your_own_earlier_suite_is_allowed():
     history = {}
-    scoring.remember(history, [scoring.Entry("honest", 10, SUITE)], {}, 1)
+    scoring.remember(history, [scoring.Entry("honest", 10, SUITE)], 1)
     assert scoring.exclusions([scoring.Entry("honest", 60, SUITE)], history, 2) == {}

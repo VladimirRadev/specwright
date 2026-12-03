@@ -1,24 +1,33 @@
-"""Scoring as designed: false alarm -> 0, each mutant's point split among its killers,
-duplicates and replays excluded, moving average, weights on the margin over the free baseline."""
+"""Scoring as designed: false alarm -> 0, each mutant's point split among its killers, identical results
+count once (earliest commitment), replays excluded, moving average, weights on the margin over the best
+public suite."""
 from __future__ import annotations
 
 import hashlib
 import re
 from dataclasses import dataclass
 
-from .evaluator import strip_comments
-
 NEAR_DUPLICATE = 0.9
 EMA_ALPHA = 0.1
-BASELINE = "__baseline__"
+PUBLIC_TEMPLATE = "public template"
+PUBLIC_ANSWER = "public answer suite"
+PUBLIC = (PUBLIC_TEMPLATE, PUBLIC_ANSWER)
 
 
-def suite_hash(src: str) -> str:
-    return hashlib.sha256(src.encode()).hexdigest()
+def public_suites() -> dict[str, str]:
+    """Suites anyone can submit: the public template miner's output and the public answer suite."""
+    from .miners import TemplateMiner
+    from .packs import BASE, PUBLIC_ANSWER as answer, SPEC, Challenge
+    return {PUBLIC_TEMPLATE: TemplateMiner().write_suite(Challenge(0, "erc20", SPEC, BASE, "")),
+            PUBLIC_ANSWER: answer}
+
+
+def _strip_comments(src: str) -> str:
+    return re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", " ", src, flags=re.S))
 
 
 def _statements(src: str) -> set[str]:
-    code = re.sub(r"\bfunction\s+test\w*", "function test", strip_comments(src))
+    code = re.sub(r"\bfunction\s+test\w*", "function test", _strip_comments(src))
     code = re.sub(r"\s+", " ", code)
     return {s.strip() for s in re.split(r"[;{}]", code) if s.strip()}
 
@@ -32,6 +41,12 @@ def similarity(a: str, b: str) -> float:
     return len(sa & sb) / max(1, len(sa | sb))
 
 
+def containment(inner: str, outer: str) -> float:
+    """Share of `inner`'s statements that also appear in `outer` (padding does not lower it)."""
+    si = _statements(inner)
+    return len(si & _statements(outer)) / max(1, len(si))
+
+
 @dataclass
 class Entry:
     hotkey: str
@@ -39,43 +54,52 @@ class Entry:
     suite: str
 
 
-def exclusions(entries: list[Entry], history: dict[str, tuple[str, int, str]], round_no: int) -> dict[str, str]:
-    """Reasons to drop entries before evaluation.
+def seed_history(history: dict) -> None:
+    for name, src in public_suites().items():
+        history.setdefault(fingerprint(src), (name, 0, src))
 
-    duplicate: same or near-identical suite as an entry committed earlier this round (earliest keeps it).
-    replay: same or near-identical to a suite another hotkey published in an earlier round.
-    `history` maps fingerprint -> (hotkey, round, suite) of the first publisher.
-    """
-    out: dict[str, str] = {}
-    kept: list[Entry] = []
-    for e in sorted(entries, key=lambda e: (e.commit_block, e.hotkey)):
-        fp = fingerprint(e.suite)
-        old = history.get(fp)
-        if old is None:
-            old = next((h for h in history.values() if similarity(h[2], e.suite) >= NEAR_DUPLICATE), None)
-        if old is not None and old[0] != e.hotkey and old[1] < round_no:
-            out[e.hotkey] = f"replay of {old[0][:8]} from round {old[1]}"
-            continue
-        first = next((k for k in kept if similarity(k.suite, e.suite) >= NEAR_DUPLICATE), None)
-        if first is not None:
-            out[e.hotkey] = f"duplicate of {first.hotkey[:8]} (committed at block {first.commit_block})"
-            continue
-        kept.append(e)
+
+def exclusions(entries: list[Entry], history: dict, round_no: int) -> dict[str, str]:
+    """Replays: a suite that matches (Jaccard >= 0.9) a public suite or a suite another hotkey published in an
+    earlier round, or that contains >= 90% of such a miner's suite (padding). Building on a public suite is
+    allowed; matching it is not. `history` maps fingerprint -> (publisher, round, suite)."""
+    out = {}
+    for e in entries:
+        for publisher, rnd, src in history.values():
+            if publisher == e.hotkey or rnd >= round_no:
+                continue
+            if similarity(src, e.suite) >= NEAR_DUPLICATE or (publisher not in PUBLIC and containment(src, e.suite) >= NEAR_DUPLICATE):
+                out[e.hotkey] = f"replay of {publisher} from round {rnd}"
+                break
     return out
 
 
-def remember(history: dict, entries: list[Entry], excluded: dict[str, str], round_no: int) -> None:
+def remember(history: dict, entries: list[Entry], round_no: int) -> None:
+    """Record evaluated, non-duplicate suites so later copies by other hotkeys count as replays."""
     for e in entries:
-        if e.hotkey not in excluded:
-            history.setdefault(fingerprint(e.suite), (e.hotkey, round_no, e.suite))
+        history.setdefault(fingerprint(e.suite), (e.hotkey, round_no, e.suite))
+
+
+def behaviour_duplicates(passed: dict[str, dict[str, bool]], blocks: dict[str, int]) -> dict[str, str]:
+    """Suites with identical pass/fail results are one entry; the earliest commitment keeps it.
+    Returns {duplicate: original}. Public suites count as committed before everyone (block -1)."""
+    first: dict[tuple, str] = {}
+    out = {}
+    for who in sorted(passed, key=lambda w: (blocks.get(w, -1), w)):
+        key = tuple(sorted(passed[who].items()))
+        if key in first:
+            out[who] = first[key]
+        else:
+            first[key] = who
+    return out
 
 
 def challenge_scores(passed: dict[str, dict[str, bool]], classes: dict[str, str]) -> dict[str, dict]:
-    """passed[participant][variant] is True when every test passed on that variant.
+    """passed[participant][variant] is True when every test passed on that variant (missing = not run).
 
-    A participant that fails on any correct reference is invalid (false alarm) and scores 0.
-    Each mutant is worth 1 / (number of valid participants that kill it); the total is divided by
-    the number of mutants, so a perfect, unique suite scores 1.0.
+    A participant that fails on (or did not reach) any correct reference is invalid and scores 0. Each
+    mutant is worth 1 / (number of valid participants that kill it); the total is divided by the number of
+    mutants, so a perfect, unique suite scores 1.0.
     """
     refs = [v for v, c in classes.items() if c == "ref"]
     muts = [v for v, c in classes.items() if c == "mutant"]
@@ -95,7 +119,7 @@ def ema(prev: float | None, x: float, alpha: float = EMA_ALPHA) -> float:
 
 
 def weights(averages: dict[str, float], baseline: float, burn_hotkey: str) -> dict[str, float]:
-    """w ~ max(0, E - E_base)^2. If nobody beats the free baseline, everything goes to `burn_hotkey`
+    """w ~ max(0, E - E_base)^2. If nobody beats the best public suite, everything goes to `burn_hotkey`
     (the owner's hotkey; the chain burns miner emission sent there)."""
     raw = {h: max(0.0, e - baseline) ** 2 for h, e in averages.items()}
     total = sum(raw.values())

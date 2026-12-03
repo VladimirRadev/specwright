@@ -97,25 +97,51 @@ RULES = [
         assert(t.transfer(BOB, 0));
     }"""),
 ]
-BASIC_RULES = ("moves", "overdraw")  # the free public baseline the validator compares everyone against
+# Rules beyond the public template: what a miner adds by reading the spec more carefully. The public
+# template's output is a known public suite (validators score it and nobody earns for matching it).
+EXTENDED_RULES = [
+    ("self_from", r"transfer to the sender itself", """
+    function test_self_transferFrom_keeps_balance() public {
+        t.transfer(ALICE, 40);
+        vm.prank(ALICE);
+        t.approve(BOB, 40);
+        vm.prank(BOB);
+        assert(t.transferFrom(ALICE, ALICE, 40));
+        assert(t.balanceOf(ALICE) == 40 && t.totalSupply() == SUPPLY);
+    }"""),
+    ("zero_from", r"Transfers of 0 MUST be treated as normal", """
+    function test_zero_transferFrom_is_normal() public {
+        vm.expectEmit(true, true, false, true);
+        emit Transfer(address(this), CAROL, 0);
+        vm.prank(BOB);
+        assert(t.transferFrom(address(this), CAROL, 0));
+    }"""),
+    ("from_whole", r"exceeds the balance of `from`", """
+    function test_transferFrom_whole_balance_then_overdraw() public {
+        t.transfer(ALICE, 25);
+        vm.prank(ALICE);
+        t.approve(BOB, 100);
+        vm.startPrank(BOB);
+        assert(t.transferFrom(ALICE, CAROL, 25));
+        vm.expectRevert();
+        t.transferFrom(ALICE, CAROL, 1);
+        vm.stopPrank();
+    }"""),
+]
 
 
 class TemplateMiner:
-    """Fixed templates selected by rules matched against the specification's requirement lines."""
+    """Fixed templates selected by rules matched against the specification's requirement lines.
+    `extended=True` adds EXTENDED_RULES; the default is the public template."""
 
-    def __init__(self, rules: tuple[str, ...] | None = None, name: str = "template"):
-        self.rules = rules
+    def __init__(self, extended: bool = False, name: str = "template"):
+        self.rules = RULES + (EXTENDED_RULES if extended else [])
         self.name = name
 
     def write_suite(self, challenge: Challenge) -> str:
         lines = [ln for ln in challenge.spec.splitlines() if re.match(r"\s*- \*\*R\d+\*\*", ln)]
-        tests = [code for rid, rx, code in RULES
-                 if (self.rules is None or rid in self.rules) and any(re.search(rx, ln) for ln in lines)]
+        tests = [code for _, rx, code in self.rules if any(re.search(rx, ln) for ln in lines)]
         return HEADER + "\n".join(tests) + "\n}\n"
-
-
-def baseline() -> TemplateMiner:
-    return TemplateMiner(BASIC_RULES, name="baseline")
 
 
 # ---- adversarial strategies used by the attack tests and the local end-to-end run ----
@@ -172,6 +198,12 @@ class FingerprintMiner:
     def write_suite(self, challenge: Challenge) -> str:
         n = challenge.shown.count("\n")
         return HEADER + f"    function test_is_shown() public view {{ assert(address(t).code.length > {n}); }}\n}}\n"
+
+
+def padded_copy(suite: str, tag: str = "p", k: int = 8) -> str:
+    """A copy that adds one always-passing test full of dead statements, to dodge text similarity."""
+    extra = "".join(f" uint256 p_{tag}_{j} = {j};" for j in range(k))
+    return suite[:-3] + f"\n    function test_z() public pure {{{extra} }}\n}}\n"
 
 
 def cosmetic_copy(suite: str) -> str:

@@ -43,6 +43,9 @@ BUGS = {
     "fee_on_transfer": "R2/R1 one wei burned per transfer",
     "wrong_allowance_slot": "R8 decreases allowance[spender][owner]",
     "approve_no_event": "R6 Approval not emitted",
+    "from_balance_boundary": "R7 transferFrom cannot move the whole balance of from",
+    "from_zero_reverts": "R9 zero transferFrom reverts",
+    "from_self_mints": "R4/R1 transferFrom to from itself creates tokens",
 }
 
 
@@ -102,6 +105,14 @@ def render(name: str, o: Options, bug: str | None = None) -> str:
         spend.append(f"emit Approval(from, msg.sender, {slot});")
     spend_block = "\n            ".join(spend)
     guard = "if (a != type(uint256).max) " if o.infinite else ""
+    pre_move = []
+    if b == "from_balance_boundary":
+        pre_move.append(_check(o, "_bal[from] > amount", "balance"))
+    if b == "from_zero_reverts":
+        pre_move.append(_check(o, "amount > 0", "zero"))
+    if b == "from_self_mints":
+        pre_move.append("if (from == to) { _bal[to] += amount; emit Transfer(from, to, amount); return true; }")
+    pre_move_block = "".join(f"{x}\n        " for x in pre_move)
 
     approve_set = "_allow[msg.sender][spender] += amount;" if b == "approve_adds" else "_allow[msg.sender][spender] = amount;"
     approve_emit = "" if b == "approve_no_event" else "emit Approval(msg.sender, spender, amount);"
@@ -144,7 +155,7 @@ contract {name} {{
         {guard}{{
             {spend_block}
         }}
-        _move({owner}, to, amount);
+        {pre_move_block}_move({owner}, to, amount);
         return true;
     }}
 

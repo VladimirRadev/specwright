@@ -3,8 +3,9 @@ pragma solidity 0.8.28;
 
 import "./Base.sol";
 
-// Owner's answer suite: encodes R1-R9 and nothing that spec.md leaves open. The pack generator keeps a
-// mutant only if this suite kills it (certified killable). In production this file stays private.
+// Public answer suite: checks R1-R9 (not exhaustively) and nothing that spec.md leaves open. It is a known
+// public solution: validators score it every round and a miner submitting it (or its results) earns nothing.
+// Mutants are certified by the owner's private answer suite, which is stronger and not in this repository.
 contract Suite is Base {
     function test_R1_supply() public view {
         assert(t.totalSupply() == SUPPLY);
@@ -33,12 +34,12 @@ contract Suite is Base {
         assert(t.transfer(address(this), 500));
         assert(t.balanceOf(address(this)) == SUPPLY);
         assert(t.totalSupply() == SUPPLY);
-        assert(t.transfer(ALICE, 50));
+        assert(t.transfer(ALICE, 80));
         vm.prank(ALICE);
         t.approve(BOB, 50);
         vm.prank(BOB);
         assert(t.transferFrom(ALICE, ALICE, 50));
-        assert(t.balanceOf(ALICE) == 50);
+        assert(t.balanceOf(ALICE) == 80);
         assert(t.totalSupply() == SUPPLY);
     }
 
