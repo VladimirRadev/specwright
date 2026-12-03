@@ -1,38 +1,43 @@
-"""End-to-end run on a local subtensor chain (ws://127.0.0.1:9944): subnet lifecycle, then rounds of
-pack -> miner commitments -> deadline -> reveals -> timelocked hidden set opens -> scoring -> weights.
+"""End-to-end run on a local subtensor chain (ws://127.0.0.1:9944) with the same Owner, Miner and Validator
+neurons that run on testnet (specwright/neurons.py), stepped in a fixed order so the run is reproducible:
+owner commits a pack -> miners commit sha256(hotkey|round|salt|suite) + reveal URL -> deadline -> miners
+reveal, a copycat commits late -> reveal window ends -> validator verifies, opens the timelock, scores, sets
+weights.
 
 Usage: python scripts/e2e_local.py [rounds]. Needs a running localnet (see README). Wallets are throwaway
-local-only keys created under runs/<stamp>/wallets; the funding account is the public dev key Alice.
+local-only keys under runs/<stamp>/wallets. Setup only (subnet registration and cheap PoW registration on fast
+blocks) uses the public dev key Alice and its sudo; the neurons sign with their own hotkeys. Reveals use
+file:// URLs under runs/<stamp>/www instead of a gist.
 """
 from __future__ import annotations
 
 import json
 import os
-import random
 import subprocess
 import sys
 import time
-from dataclasses import asdict
 from pathlib import Path
 
 import bittensor as bt
 from bittensor.keyfiles import Keypair
 from bittensor.wallet import Wallet
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from specwright import chain, scoring  # noqa: E402
-from specwright.miners import AlwaysFailMiner, EmptyMiner, FingerprintMiner, PinnedMiner, TemplateMiner, cosmetic_copy  # noqa: E402
-from specwright.packs import Pack, build_pack  # noqa: E402
-from specwright.validator import Submission, ValidatorState, score_round  # noqa: E402
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+from specwright import neurons, protocol  # noqa: E402
+from specwright.chain import Chain  # noqa: E402
+from specwright.miners import (AlwaysFailMiner, EmptyMiner, FingerprintMiner, PinnedMiner, TemplateMiner,  # noqa: E402
+                               padded_copy)
+from specwright.packs import PUBLIC_ANSWER, load_private_answer  # noqa: E402
 
 NET = "local"
 BTCLI = str(Path(sys.executable).parent / "btcli")
 ALICE_SEED = "0xe5be9a5092b81bca64be81d212e7f2f9eba183bb7a90954f7b76361f6edb5c0a"  # public dev key, localnet only
-COMMIT_WINDOW = 160  # blocks (40 s at 0.25 s fast blocks)
-MINERS = ["honest", "sybil", "pinned", "always_fail", "empty", "fingerprint", "replayer", "copycat"]
+WINDOW, REVEAL_WINDOW, MARGIN = 160, 80, 40  # blocks, blocks, seconds; fast blocks are 0.25 s, slower under load
+MINERS = ["honest", "sybil", "copier", "pinned", "always_fail", "empty", "fingerprint", "replayer", "copycat"]
 
-RUN = Path(__file__).resolve().parents[1] / "runs" / time.strftime("%Y%m%d-%H%M%S")
-WALLETS = RUN / "wallets"
+RUN = REPO / "runs" / time.strftime("%Y%m%d-%H%M%S")
+WALLETS, WWW = RUN / "wallets", RUN / "www"
 os.environ["BT_WALLET_PATH"] = str(WALLETS)
 
 
@@ -74,7 +79,7 @@ def setup(sub: bt.Subtensor) -> int:
     netuid = max({s.netuid for s in sub.subnets.all()} - before)
     log(f"subnet registered: netuid {netuid}")
     btcli("tx", "start-call", "--netuid", str(netuid), "-w", "owner")
-    # Localnet only: burned registration must be MEV-shielded, and a shielded call is signed for 8 blocks
+    # Localnet setup only: burned registration must be MEV-shielded, and a shielded call is signed for 8 blocks
     # (2 s on fast blocks), so it often expires. Alice (the dev sudo key) instead enables cheap PoW
     # registration. The freeze window equals the tempo (10 blocks) here, so it is opened first.
     alice = Keypair.create_from_uri("//Alice")
@@ -87,13 +92,37 @@ def setup(sub: bt.Subtensor) -> int:
             raise RuntimeError(f"sudo call failed: {call}")
     for name, hk in [("validator", "default")] + [("miners", m) for m in MINERS]:
         w = Wallet(name=name, hotkey=hk, path=str(WALLETS))
-        intent = sub.mine_pow_registration(netuid, w.hotkeypub.ss58_address, w.coldkeypub.ss58_address, workers=4)
-        if not sub.execute(intent, w).success:
+        for attempt in range(3):  # a solution is valid for 5 blocks (1.25 s): submit the call directly, unshielded
+            pow_ = sub.mine_pow_registration(netuid, w.hotkeypub.ss58_address, w.coldkeypub.ss58_address, workers=4)
+            call = bt.calls.SubtensorModule.pow_register(netuid=netuid, work_block=pow_.work_block, nonce=pow_.nonce,
+                                                         work=bytes.fromhex(pow_.work_hex), hotkey=pow_.hotkey_ss58)
+            if sub.submit_call(call, w, shielded=False, wait_for_finalization=False).success:
+                break
+            log(f"  PoW registration of {name}/{hk} attempt {attempt + 1} failed")
+        else:
             raise RuntimeError(f"PoW registration failed for {name}/{hk}")
     btcli("stake", "add", "--netuid", str(netuid), "-w", "validator", "-H", "default", "--amount-tao", "20",
           "--no-mev-shield", tries=5)
     log(f"registered validator + {len(MINERS)} miners by PoW, validator staked 20 TAO")
     return netuid
+
+
+class Fixed:
+    """A strategy whose suite the run script decides (attackers)."""
+
+    def __init__(self, fn):
+        self.fn = fn
+
+    def write_suite(self, challenge):
+        return self.fn(challenge)
+
+
+def answer_suite() -> str:
+    try:
+        return load_private_answer()
+    except (OSError, RuntimeError):
+        log("private answer suite not found: certifying with tests/certifier_for_tests.t.sol (local runs only)")
+        return (REPO / "tests" / "certifier_for_tests.t.sol").read_text()
 
 
 def main(rounds: int):
@@ -106,94 +135,95 @@ def main(rounds: int):
         except Exception:
             pass
         time.sleep(2)
-    log(f"run dir {RUN}; chain block {sub.block}")
+    log(f"run dir {RUN.relative_to(REPO)}; chain block {sub.block}")
     netuid = setup(sub)
-    owner = Wallet(name="owner", hotkey="default", path=str(WALLETS))
-    validator = Wallet(name="validator", hotkey="default", path=str(WALLETS))
-    miner = {hk: Wallet(name="miners", hotkey=hk, path=str(WALLETS)) for hk in MINERS}
-    hk_of = {name: w.hotkeypub.ss58_address for name, w in miner.items()}
-    name_of = {v: k for k, v in hk_of.items()}
-    state = ValidatorState()
-    secret = random.SystemRandom().getrandbits(64)
-    first_honest_suite = None
+    chain = Chain(NET, netuid)
+    pub = protocol.DirPublisher(WWW, f"file://{WWW}")
+    wallet = {hk: Wallet(name="miners", hotkey=hk, path=str(WALLETS)) for hk in MINERS}
+    owner_w = Wallet(name="owner", hotkey="default", path=str(WALLETS))
+    validator_w = Wallet(name="validator", hotkey="default", path=str(WALLETS))
+    name_of = {w.hotkeypub.ss58_address: n for n, w in wallet.items()}
+    name_of[owner_w.hotkeypub.ss58_address] = "owner"
+    name_of[validator_w.hotkeypub.ss58_address] = "validator"
+
+    first_honest: list[str] = []
+    honest = TemplateMiner(extended=True)
+    strategies = {
+        "honest": honest,
+        "sybil": Fixed(lambda ch: padded_copy(honest.write_suite(ch), "s")),  # same operator, second hotkey
+        "copier": Fixed(lambda ch: PUBLIC_ANSWER),
+        "pinned": PinnedMiner(), "always_fail": AlwaysFailMiner(), "empty": EmptyMiner(),
+        "fingerprint": FingerprintMiner(),
+        "replayer": Fixed(lambda ch: padded_copy(first_honest[0], "r")),  # another miner's round-1 suite
+    }
+    miner = {n: neurons.Miner(chain, wallet[n], s, pub, RUN / "miners" / f"{n}.json", file_root=WWW)
+             for n, s in strategies.items()}
+    (RUN / "miners").mkdir()
+    owner = neurons.Owner(chain, owner_w, pub, WINDOW, REVEAL_WINDOW, margin=MARGIN, answer=answer_suite())
+    validator = neurons.Validator(chain, validator_w, RUN / "validator.json", file_root=WWW,
+                                  weights_interval=10 ** 9, report_dir=RUN / "reports")
 
     for r in range(1, rounds + 1):
-        rd = RUN / f"round{r}"
-        (rd / "reveals").mkdir(parents=True)
-        # Owner: build the pack, seal the hidden set until after the deadline, commit both hashes on chain.
-        pack = build_pack(r, seed=secret + r)
-        start = sub.block
-        deadline = start + COMMIT_WINDOW
-        sealed = bt.timelock.encrypt(pack.hidden_bytes(), reveal_in=f"{COMMIT_WINDOW * 0.25 + 5:.0f}s")
-        (rd / "hidden.tle").write_text(sealed.hex())
-        (rd / "challenge.json").write_text(json.dumps(asdict(pack.challenge()), indent=1))
-        chain.commit(sub, owner, netuid, f"{chain.PACK_TAG}:{r}:{pack.public_hash()[:16]}:{scoring.suite_hash(sealed.hex())[:16]}")
-        log(f"round {r}: pack committed at block {start}; deadline block {deadline}; hidden set sealed to drand round {sealed.reveal_round}; shown code is a {pack.classes[pack.shown_id]}")
+        info = owner.step()
+        log(f"round {r}: pack committed by the owner hotkey; deadline block {info.deadline}, reveal end "
+            f"{info.reveal_end}; hidden set sealed to drand round "
+            f"{protocol.sealed_round((WWW / f'round{r}-hidden.tle').read_text())}")
+        active = [n for n in miner if n != "replayer" or r > 1]
+        for n in active:
+            miner[n].step()
+        if r == 1:
+            first_honest.append(json.loads((RUN / "miners" / "honest.json").read_text())["suite"])
+        log(f"round {r}: {len(active)} miners committed by block {chain.block}")
 
-        # Miners: write suites from the public challenge only, commit their hashes before the deadline.
-        ch = pack.challenge()
-        honest = TemplateMiner().write_suite(ch)
-        first_honest_suite = first_honest_suite or honest
-        suites = {
-            "honest": honest,
-            "sybil": cosmetic_copy(honest),
-            "pinned": PinnedMiner().write_suite(ch),
-            "always_fail": AlwaysFailMiner().write_suite(ch),
-            "empty": EmptyMiner().write_suite(ch),
-            "fingerprint": FingerprintMiner().write_suite(ch),
-        }
-        if r > 1:
-            suites["replayer"] = cosmetic_copy(first_honest_suite)  # round 1's public suite, another hotkey
-        for name, src in suites.items():
-            chain.commit(sub, miner[name], netuid, f"{chain.SUITE_TAG}:{r}:{scoring.suite_hash(src)}")
-        log(f"round {r}: {len(suites)} miners committed by block {sub.block}")
+        chain.sub.wait_for_block(info.deadline + 1)
+        for n in active:
+            miner[n].step()
+        doc = json.loads((WWW / f"round{r}-{wallet['honest'].hotkeypub.ss58_address}.json").read_text())
+        cc = wallet["copycat"].hotkeypub.ss58_address
+        rel = f"round{r}-{cc}.json"
+        pub.write(rel, protocol.reveal_document(cc, r, doc["salt"], doc["suite"]))
+        chain.commit(wallet["copycat"], protocol.format_suite_commitment(
+            r, protocol.commitment_hash(cc, r, doc["salt"], doc["suite"]), pub.url(rel)))
+        log(f"round {r}: deadline passed at block {chain.block}; suites revealed; copycat copied the honest reveal")
 
-        sub.wait_for_block(deadline + 1)
-        suites["copycat"] = cosmetic_copy(honest)  # copies the honest reveal, necessarily after the deadline
-        chain.commit(sub, miner["copycat"], netuid, f"{chain.SUITE_TAG}:{r}:{scoring.suite_hash(suites['copycat'])}")
-        for name, src in suites.items():  # reveal: publish the files (file:// stands in for any URL)
-            (rd / "reveals" / f"{hk_of[name]}.sol").write_text(src)
-        log(f"round {r}: deadline passed at block {sub.block}; copycat committed late; suites revealed")
-
-        # Validator: read commitments from chain, open the hidden set, score, set weights.
-        subs = []
-        for hk in chain.hotkeys(sub, netuid):
-            if hk not in name_of:
-                continue
-            c = chain.read_commitment(sub, netuid, hk)
-            h = chain.parse_suite_commitment(c[1], r) if c else None
-            f = rd / "reveals" / f"{hk}.sol"
-            subs.append(Submission(hk, c[0] if h else None, h, f.read_text() if f.exists() else None))
-        hidden = Pack.from_hidden(bt.timelock.decrypt((rd / "hidden.tle").read_text(), wait=True, timeout=120))
-        report = score_round(state, hidden, subs, deadline)
-        w = scoring.weights(state.averages, state.baseline_average, owner.hotkeypub.ss58_address)
-        uid_of = {hk: i for i, hk in enumerate(chain.hotkeys(sub, netuid))}
-        chain.set_weights(sub, validator, netuid, {uid_of[hk]: v for hk, v in w.items()})
-        (rd / "report.json").write_text(json.dumps({name_of.get(k, k): v for k, v in report.items()}, indent=1))
-        log(f"round {r}: weights set at block {sub.block} (commit-reveal): " +
-            ", ".join(f"{name_of.get(k, 'owner')}={v:.3f}" for k, v in w.items()))
+        chain.sub.wait_for_block(info.reveal_end + 1)
+        # Like the neuron loop, a failed weight call is retried on the next poll. On fast blocks under CPU load the
+        # SDK's timelocked weight commit is often refused ("reveal round is older than the stored drand round").
+        for attempt in range(40):
+            try:
+                validator.step()
+                break
+            except RuntimeError as e:
+                log(f"  validator step attempt {attempt + 1}: {str(e)[:120]}")
+                time.sleep(5)
+        report = json.loads((RUN / "reports" / f"round{r}.json").read_text())
+        st = json.loads((RUN / "validator.json").read_text())
+        log(f"round {r}: weights set at block {st['last_weights_block']} (commit-reveal): " +
+            ", ".join(f"{name_of.get(k, k)}={v:.3f}" for k, v in st["weights"].items()))
         for k, v in sorted(report.items(), key=lambda kv: -kv[1]["score"]):
             reason = v["reason"]
             for hk, nm in name_of.items():
-                reason = reason.replace(hk[:8], nm)
-            log(f"   {name_of.get(k, k):12s} score {v['score']:.3f}  {reason}")
+                reason = reason.replace(hk, nm)
+            log(f"   {name_of.get(k, k):20s} score {v['score']:.3f}  {reason}")
 
-    # Wait for the chain to reveal the committed weights and pay the next epoch.
     log("waiting for the weights reveal and an epoch")
-    honest_uid = chain.hotkeys(sub, netuid).index(hk_of["honest"])
+    sub = chain.sub
+    honest_uid = chain.hotkeys().index(wallet["honest"].hotkeypub.ss58_address)
     for _ in range(60):
         mg = sub.subnets.metagraph(netuid=netuid)
         if mg.neurons[honest_uid].incentive > 0:
             break
         time.sleep(2)
+    averages = json.loads((RUN / "validator.json").read_text())["averages"]
     summary = {"netuid": netuid, "block": mg.block, "neurons": []}
     for n in mg.neurons:
-        who = name_of.get(n.hotkey) or ("owner" if n.hotkey == owner.hotkeypub.ss58_address else "validator")
+        who = name_of.get(n.hotkey, n.hotkey)
         summary["neurons"].append({"uid": n.uid, "role": who, "incentive": n.incentive, "dividends": n.dividends,
-                                   "average_score": state.averages.get(n.hotkey)})
+                                   "average_score": averages.get(n.hotkey)})
         log(f"uid {n.uid:2d} {who:12s} incentive {n.incentive:.4f}  dividends {n.dividends:.4f}")
     (RUN / "summary.json").write_text(json.dumps(summary, indent=1))
-    log(f"metagraph read at block {mg.block}; summary in {RUN / 'summary.json'}")
+    log(f"metagraph read at block {mg.block}; summary in {(RUN / 'summary.json').relative_to(REPO)}")
+
 
 if __name__ == "__main__":
     main(int(sys.argv[1]) if len(sys.argv) > 1 else 3)

@@ -73,3 +73,10 @@ def test_validator_state_persists_and_drops_deregistered_hotkeys(tmp_path):
 def test_weights_never_go_to_unknown_hotkeys():
     w = scoring.weights({"a": 0.9, "b": 0.1}, 0.2, "owner")
     assert set(w) == {"a"}
+
+
+def test_commitment_fields_decode_from_hex_and_from_text():
+    from specwright.chain import field_bytes
+    assert field_bytes("0x" + b"sw1:3:ab".hex()) == b"sw1:3:ab"  # Raw<n>
+    assert field_bytes("swp1:1:530:610:x") == b"swp1:1:530:610:x"  # BigRaw (over 128 bytes)
+    assert field_bytes([115, 119]) == b"sw"

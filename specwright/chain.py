@@ -1,45 +1,69 @@
-"""Thin chain layer over the bittensor 11 SDK: commitments, weights, metagraph."""
+"""Thin chain layer over the bittensor 11 SDK: the few reads and writes the neurons need. Tests and the
+offline checks use a fake with the same methods (tests/test_neurons.py)."""
 from __future__ import annotations
 
 import bittensor as bt
 from bittensor.intents.commitments import commitment_info
 
-SUITE_TAG = "sw1"   # miner:  sw1:<round>:<sha256 of suite>
-PACK_TAG = "swp1"   # owner:  swp1:<round>:<sha256 of public challenge>:<sha256 of sealed hidden set>
+
+def field_bytes(value) -> bytes:
+    """A Raw<n> commitment field arrives as 0x-hex, a BigRaw field as plain text."""
+    if isinstance(value, (bytes, bytearray, list, tuple)):
+        return bytes(value)
+    if value.startswith("0x"):
+        try:
+            return bytes.fromhex(value[2:])
+        except ValueError:
+            pass
+    return value.encode()
 
 
-def commit(sub: bt.Subtensor, wallet, netuid: int, text: str):
-    """Publish a plaintext commitment signed by the wallet's hotkey (hotkey calls are fee-free, never shielded)."""
-    info, _ = commitment_info(text)
-    result = sub.submit_call(bt.calls.Commitments.set_commitment(netuid=netuid, info=info), wallet, signer="hotkey")
-    if not result.success:
-        raise RuntimeError(f"commitment failed: {result.error}")
-    return result
+class Chain:
+    def __init__(self, network: str, netuid: int):
+        self.sub = bt.Subtensor(network)
+        self.netuid = netuid
 
+    @property
+    def block(self) -> int:
+        return self.sub.block
 
-def read_commitment(sub: bt.Subtensor, netuid: int, hotkey: str) -> tuple[int, str] | None:
-    """(block, text) of the hotkey's current commitment on the subnet, or None."""
-    c = sub.identity.commitment(netuid=netuid, hotkey_ss58=hotkey)
-    if c is None:
-        return None
-    data = c.data.decode(errors="replace") if isinstance(c.data, (bytes, bytearray)) else str(c.data)
-    return c.block, data
+    def block_time(self) -> float:
+        return self.sub.block_time()
 
+    def timestamp(self, block: int | None = None) -> float:
+        """Unix time of `block` (default: the head), from the Timestamp pallet."""
+        return float(self.sub.chain.timestamp(block=block)["unix"])
 
-def parse_suite_commitment(text: str, round_no: int) -> str | None:
-    parts = text.split(":")
-    if len(parts) == 3 and parts[0] == SUITE_TAG and parts[1] == str(round_no) and len(parts[2]) == 64:
-        return parts[2]
-    return None
+    def owner_hotkey(self) -> str:
+        return str(self.sub.query(bt.storage.SubtensorModule.SubnetOwnerHotkey, [self.netuid]))
 
+    def hotkeys(self) -> list[str]:
+        """Registered hotkeys by UID; a deregistered hotkey disappears, a new one takes its UID."""
+        return list(self.sub.subnets.metagraph(netuid=self.netuid, commitments=False).hotkeys)
 
-def set_weights(sub: bt.Subtensor, wallet, netuid: int, by_uid: dict[int, float]):
-    uids = sorted(by_uid)
-    result = sub.execute(bt.SetWeights(netuid=netuid, uids=uids, weights=[by_uid[u] for u in uids]), wallet)
-    if not result.success:
-        raise RuntimeError(f"set_weights failed: {result.error}")
-    return result
+    def commit(self, wallet, text: str):
+        """Publish a plaintext commitment signed by the wallet's hotkey (hotkey calls are fee-free)."""
+        info, _ = commitment_info(text)
+        result = self.sub.submit_call(bt.calls.Commitments.set_commitment(netuid=self.netuid, info=info), wallet,
+                                      signer="hotkey")
+        if not result.success:
+            raise RuntimeError(f"commitment failed: {result.error}")
+        return result
 
+    def commitment(self, hotkey: str, block: int | None = None) -> tuple[int, str] | None:
+        """(block it was set at, text) of the hotkey's commitment as of `block` (default: now), or None.
+        Reads storage directly: the SDK 11.3.7 reader fails on fields over 128 bytes (BigRaw comes back as text)."""
+        rec = self.sub.query(bt.storage.Commitments.CommitmentOf, [self.netuid, hotkey], block=block)
+        if not rec:
+            return None
+        data = b"".join(field_bytes(v) for f in rec["info"]["fields"] for k, v in f.items()
+                        if k.startswith("Raw") or k == "BigRaw")
+        return int(rec["block"]), data.decode(errors="replace")
 
-def hotkeys(sub: bt.Subtensor, netuid: int) -> list[str]:
-    return list(sub.subnets.metagraph(netuid=netuid).hotkeys)
+    def set_weights(self, wallet, by_uid: dict[int, float]):
+        uids = sorted(by_uid)
+        result = self.sub.execute(bt.SetWeights(netuid=self.netuid, uids=uids, weights=[by_uid[u] for u in uids]),
+                                  wallet)
+        if not result.success:
+            raise RuntimeError(f"set_weights failed: {result.error}")
+        return result
