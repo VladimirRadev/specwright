@@ -10,6 +10,9 @@ contracts. A suite earns only if it
 Scoring is plain code execution (forge), never an LLM judge. Built for the 2026 Bittensor Global Hackathon,
 Track 1 (Build a Subnet).
 
+**Demo video (2:18):** https://youtu.be/AZyTythr4Qw (the mechanism, the local-chain run, the static check,
+the sandbox, commit-reveal and the timelock, the testnet plan; real terminal output only).
+
 ## How a round works
 
 Three long-running neurons (`specwright/neurons.py`, started by `scripts/neuron.py`) sign only with their own
