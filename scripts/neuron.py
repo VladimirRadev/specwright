@@ -10,6 +10,8 @@
 Only hotkeys sign (commitments, weights), so no coldkey password is needed. Each poll is one `step()`; an
 error is logged and the next poll retries, so a network outage or a chain restart does not stop the neuron.
 `--publish dir:<path>=<base url>` and `--file-root` are for local runs with file:// URLs.
+`--strategy` picks the miner's suite writer: the honest template, or one of the attackers that the live
+testnet runs to show they earn nothing (pinned, copier, sybil, fingerprint).
 """
 from __future__ import annotations
 
@@ -18,13 +20,25 @@ import sys
 import time
 import traceback
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bittensor.wallet import Wallet  # noqa: E402
 
 from specwright import neurons, protocol  # noqa: E402
 from specwright.chain import Chain  # noqa: E402
-from specwright.miners import TemplateMiner  # noqa: E402
+from specwright.miners import FingerprintMiner, PinnedMiner, TemplateMiner, padded_copy  # noqa: E402
+from specwright.packs import PUBLIC_ANSWER  # noqa: E402
+
+STRATEGIES = {
+    "template": lambda: TemplateMiner(extended=True),
+    "pinned": PinnedMiner,  # asserts the shown code's revert data: false alarm on hidden references
+    "fingerprint": FingerprintMiner,  # reads code size and gas: rejected by the static check
+    "copier": lambda: SimpleNamespace(write_suite=lambda ch: PUBLIC_ANSWER),  # replay of a public suite
+    # same operator as the template miner on a second hotkey, padded so the text differs: same results
+    "sybil": lambda: SimpleNamespace(
+        write_suite=lambda ch: padded_copy(TemplateMiner(extended=True).write_suite(ch), "s")),
+}
 
 
 def log(msg: str) -> None:
@@ -41,6 +55,7 @@ def main() -> None:
     ap.add_argument("--wallet-path", default="~/.config/hackathons/bittensor/wallets")
     ap.add_argument("--publish", help="owner and miner: dir:<path>=<base url> or gist:<user>/<gist id>")
     ap.add_argument("--state", help="miner and validator: state file")
+    ap.add_argument("--strategy", choices=sorted(STRATEGIES), default="template", help="miner: suite writer")
     ap.add_argument("--reports", help="validator: directory for per-round score reports")
     ap.add_argument("--file-root", help="local runs: directory that file:// URLs may read from")
     ap.add_argument("--window", type=int, default=150, help="owner: blocks from a round's start to its deadline")
@@ -54,13 +69,14 @@ def main() -> None:
     if a.role == "owner":
         neuron = neurons.Owner(chain, wallet, protocol.publisher(a.publish), a.window, a.reveal_window)
     elif a.role == "miner":
-        neuron = neurons.Miner(chain, wallet, TemplateMiner(extended=True), protocol.publisher(a.publish),
+        neuron = neurons.Miner(chain, wallet, STRATEGIES[a.strategy](), protocol.publisher(a.publish),
                                Path(a.state).expanduser(), file_root=a.file_root)
     else:
         neuron = neurons.Validator(chain, wallet, Path(a.state).expanduser(), file_root=a.file_root,
                                    weights_interval=a.weights_interval,
                                    report_dir=Path(a.reports).expanduser() if a.reports else None)
-    log(f"{a.role} {wallet.hotkeypub.ss58_address} on {a.network} netuid {a.netuid}")
+    log(f"{a.role} {wallet.hotkeypub.ss58_address} on {a.network} netuid {a.netuid}"
+        + (f" strategy {a.strategy}" if a.role == "miner" else ""))
     while True:
         try:
             out = neuron.step()
