@@ -16,6 +16,9 @@ Track 1 (Build a Subnet).
 miner and four attack miners run around the clock. In every scored round so far the honest miner is the only
 one with a score, and each attacker scores 0 for the reason the mechanism predicts. See [Live testnet](#live-testnet-netuid-698).
 
+**Pitch deck (9 slides, PDF):** [docs/specwright-pitch-deck.pdf](docs/specwright-pitch-deck.pdf): problem, buyers, mechanism,
+attacks, live results, why Bittensor, economics and go-to-market, roadmap.
+
 **Demo video (2:18):** https://youtu.be/AZyTythr4Qw (the mechanism, the local-chain run, the static check,
 the sandbox, commit-reveal and the timelock, the testnet plan; real terminal output only).
 
@@ -88,6 +91,26 @@ deterministic validator code, so consensus follows the same scores.
 `snapshot` copies the validator's round reports into `evidence/testnet-698/`. A user crontab line
 (`scripts/testnet.sh cron` prints it) starts the neurons again after the machine restarts. Registration on subnet 698
 burns the chain's floating cost (τ0.0005 at the floor, half-life 360 blocks).
+
+## How Specwright differs from earlier work
+
+The organisers' model project from their previous round is **Proven** (1st place, HackQuest Bittensor Subnet Hackathon
+Round 2, April 2026; facts from github.com/TheoJustin/proven, read 10 Dec 2026). It also pays for tests that kill
+mutants. The differences:
+
+| | Proven | Specwright |
+|---|---|---|
+| Work product | browser end-to-end scripts for one fixed web app | Foundry suites for Solidity specifications, a new challenge every round |
+| Correctness gate | one clean reference app | several **hidden** correct references that differ where the spec leaves room; failing any one scores 0 |
+| Credit | each miner's own kill ratio | each mutant is one point **split** among the suites that kill it; identical results count once |
+| Pay rule | a transform of the miner's score | squared margin over two public baseline suites, so copying them earns 0 |
+| Copying | AST plagiarism check | hotkey-bound commitments before the deadline, result dedupe, replay check against earlier rounds |
+| Sandbox | none (its README lists this as a critical mainnet blocker) | every forge run in a network-less user namespace with resource limits, after a static check on solc's syntax tree |
+
+Two other Track 1 projects in this hackathon also use Foundry: **AuditMesh** pays for exploits and patches of mutated
+vulnerable contracts, and **GasForge** pays for cheaper bytecode. Specwright pays for specifications: tests that encode
+what a contract must do, which is the defensive work before an audit and the one shortcut (snapshot tests) its scoring
+makes worthless.
 
 ## How a round works
 
