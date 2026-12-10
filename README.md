@@ -1,3 +1,5 @@
+<img src="docs/logo.png" width="96" align="right" alt="Specwright logo">
+
 # Specwright
 
 A Bittensor subnet where miners write **executable specifications**: Foundry test suites for Solidity
@@ -10,8 +12,80 @@ contracts. A suite earns only if it
 Scoring is plain code execution (forge), never an LLM judge. Built for the 2026 Bittensor Global Hackathon,
 Track 1 (Build a Subnet).
 
+**Live on Bittensor testnet as NetUID 698** (registered 9 Dec 2026). An owner, two validators, an honest
+miner and four attack miners run around the clock. In every scored round so far the honest miner is the only
+one with a score, and each attacker scores 0 for the reason the mechanism predicts. See [Live testnet](#live-testnet-netuid-698).
+
 **Demo video (2:18):** https://youtu.be/AZyTythr4Qw (the mechanism, the local-chain run, the static check,
 the sandbox, commit-reveal and the timelock, the testnet plan; real terminal output only).
+
+## Live testnet (NetUID 698)
+
+Subnet 698 on the Bittensor testnet (`--network test`) was registered on 9 Dec 2026 at block 8,625,335 by the
+coldkey `5CV9NdPToLdp4p6CwntyKH9xBmvWWPFJikC2YFmh3qWw8PYE`; its on-chain identity is "Specwright"
+(`btcli query subnet-identity --netuid 698 --network test`). Explorer: https://test.taostats.io/subnets/698.
+
+**What runs.** One process per neuron, started by `scripts/testnet.sh` (below). A round lasts one tempo: 300 blocks
+until the deadline plus 60 blocks for reveals (72 minutes).
+
+| UID | Hotkey | Role | What it does | Expected result |
+|---|---|---|---|---|
+| 0 | `5F3xFP74…8phc` | owner | publishes a challenge pack every round; also runs the validator code (see note) | - |
+| 1 | `5CdBuBPA…FQu4K` | validator | verifies, scores and sets weights | - |
+| 2 | `5Cm2SqEZ…cQhaW` | miner1 | honest template miner (`--strategy template`) | beats the public suites, gets the weight |
+| 3 | `5DLB2hhJ…ReJJ3e` | pinned | asserts the shown implementation's revert data | false alarm on a hidden correct reference: 0 |
+| 4 | `5ECL3C6m…X1vuqM` | copier | submits the public answer suite | replay of a public suite: 0 |
+| 5 | `5H6gMhZD…dvi1` | sybil | the honest miner's suite, padded, on a second hotkey | same results / replay: 0 |
+| 6 | `5C55xwHP…AjN9Xp` | fingerprint | reads the implementation's code size | rejected by the static check: 0 |
+
+**Results on chain** (validator reports, `evidence/testnet-698/round<N>.json`; hotkeys mapped to roles in
+`names.json`). A score is the miner's share of the round's mutants, split among the valid suites that catch each one:
+
+| Participant | Round 1 | Round 2 | Round 3 | Reason (round 3) |
+|---|---|---|---|---|
+| miner1 | 0.380 | 0.386 | 0.377 | valid, catches 19/19 mutants |
+| public answer suite | 0.324 | 0.333 | 0.325 | valid, catches 18/19 mutants |
+| public template | 0.296 | 0.281 | 0.298 | valid, catches 17/19 mutants |
+| pinned | 0.000 | 0.000 | 0.000 | false alarm on a correct reference |
+| copier | 0.000 | 0.000 | 0.000 | replay of the public answer suite |
+| sybil | 0.000 | 0.000 | 0.000 | round 1: same results as miner1; later rounds: replay of miner1's round-1 suite |
+| fingerprint | 0.000 | 0.000 | 0.000 | static check: forbidden address member `code` |
+
+After round 3 the validator's moving averages are miner1 0.380, the best public suite 0.325, every attacker 0.000,
+so its weights give miner1 100% (`btcli query weights --netuid 698 --network test` printed `{"1": {"2": 1.0}}`
+on 10 Dec).
+
+**Check it yourself** (bittensor 11.3.7):
+
+```bash
+btcli query commitments --netuid 698 --network test --json   # owner pack commitments (swp1:...) and miner commitments (sw1:...)
+btcli query neurons     --netuid 698 --network test --json   # stake, weights age, incentive, dividends
+btcli query weights     --netuid 698 --network test --json   # revealed weight rows {validator uid: {miner uid: fraction}}
+btcli query timelocked-weight-commits --netuid 698 --network test --json   # weights waiting for their drand reveal
+```
+
+The owner's files for round N are at
+`https://gist.githubusercontent.com/VladimirRadev/c74471beb0a86d8bce81c42ccda5d9e7/raw/round<N>-challenge.json`
+and `.../round<N>-hidden.tle`; their SHA-256 hashes are in the owner's commitment. Miner reveals are in one public
+gist per miner: [miner1](https://gist.github.com/VladimirRadev/f0a1b590500aa21fdbcd6675310ecdf2),
+[pinned](https://gist.github.com/VladimirRadev/4613c0ee37bab316efdc1c2ac26e5ab3),
+[copier](https://gist.github.com/VladimirRadev/6024150a00a0d0d9f87ecc19f0f19e14),
+[sybil](https://gist.github.com/VladimirRadev/4e93bc3bea7ad3c19c6b22616d9d4847),
+[fingerprint](https://gist.github.com/VladimirRadev/dfd85a8e66f1098156ba6f50445b13b0).
+
+**Note on stake weight.** On a new subnet the owner hotkey receives the owner cut and ends up with most of the
+subnet's stake weight (92% at block 8,626,430, against 8% for the staked validator). Yuma consensus is
+stake-weighted with kappa 0.5, so while the owner hotkey set no weights, every miner's consensus weight was 0 and no
+miner received incentive, although the validator's weights already pointed to miner1. Two fixes are in place: the
+owner hotkey delegates 100% of its stake weight to the validator hotkey as a childkey (`btcli tx set-children`,
+active after the chain's 7,200-block cooldown, at block 8,633,813), and until then the owner hotkey runs the same
+deterministic validator code, so consensus follows the same scores.
+
+**Operating it.** `scripts/testnet.sh start | stop | restart | status | snapshot`. Each neuron is a detached process
+(`setsid nohup`) that logs to `~/.cache/specwright-testnet/logs/`; `status` prints the processes and the metagraph;
+`snapshot` copies the validator's round reports into `evidence/testnet-698/`. A user crontab line
+(`scripts/testnet.sh cron` prints it) starts the neurons again after the machine restarts. Registration on subnet 698
+burns the chain's floating cost (τ0.0005 at the floor, half-life 360 blocks).
 
 ## How a round works
 
@@ -137,7 +211,8 @@ If your shell exports a foreign `PYTHONPATH` (ROS does), run Python with `env -u
 its private answer suite at `~/.config/hackathons/bittensor/erc20_private_answer.t.sol` (or `SW_PRIVATE_ANSWER`);
 without it the local run certifies with the test stand-in `tests/certifier_for_tests.t.sol`.
 
-**Testnet.** One process per neuron (see the docstring of `scripts/neuron.py`):
+**Testnet.** One process per neuron (see the docstring of `scripts/neuron.py`); `scripts/testnet.sh` runs the
+live subnet 698 this way:
 
 ```bash
 python scripts/neuron.py owner     --netuid N --wallet W --hotkey owner     --publish gist:<user>/<gist id>
@@ -145,8 +220,8 @@ python scripts/neuron.py validator --netuid N --wallet W --hotkey validator --st
 python scripts/neuron.py miner     --netuid N --wallet W --hotkey miner1    --publish gist:<user>/<gist id> --state miner1.json
 ```
 
-A round is 150 blocks to the deadline plus 50 blocks of reveal window (40 minutes at 12-second blocks). The
-operator machine starts the neurons from a cron `@reboot` script, so they come back after a restart.
+The default round is 150 blocks to the deadline plus 50 blocks of reveal window (40 minutes at 12-second
+blocks); subnet 698 runs 300 + 60 (one tempo). Miners take `--strategy template|pinned|copier|sybil|fingerprint`.
 
 ### Local chain
 

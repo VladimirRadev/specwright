@@ -19,6 +19,9 @@ G=gist:VladimirRadev
 NEURONS=(
   "owner|owner --hotkey owner --publish $G/c74471beb0a86d8bce81c42ccda5d9e7 --window 300 --reveal-window 60"
   "validator|validator --hotkey validator --state $SW/validator.json --reports $SW/reports"
+  # The owner hotkey holds most of the subnet's stake weight (owner cut), so Yuma consensus follows its weights:
+  # it runs the same validator code. Its stake weight is also delegated to `validator` as a childkey.
+  "ownerval|validator --hotkey owner --state $SW/ownerval.json --reports $SW/reports-owner"
   "miner1|miner --hotkey miner1 --strategy template --publish $G/f0a1b590500aa21fdbcd6675310ecdf2 --state $SW/miner1.json"
   "pinned|miner --hotkey pinned --strategy pinned --publish $G/4613c0ee37bab316efdc1c2ac26e5ab3 --state $SW/pinned.json"
   "copier|miner --hotkey copier --strategy copier --publish $G/6024150a00a0d0d9f87ecc19f0f19e14 --state $SW/copier.json"
