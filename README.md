@@ -23,7 +23,9 @@ the sandbox, commit-reveal and the timelock, the testnet plan; real terminal out
 
 Subnet 698 on the Bittensor testnet (`--network test`) was registered on 9 Dec 2026 at block 8,625,335 by the
 coldkey `5CV9NdPToLdp4p6CwntyKH9xBmvWWPFJikC2YFmh3qWw8PYE`; its on-chain identity is "Specwright"
-(`btcli query subnet-identity --netuid 698 --network test`). Explorer: https://test.taostats.io/subnets/698.
+(`btcli query subnet-identity --netuid 698 --network test`). The registration is extrinsic 8625335-7 in
+[block 8,625,335](https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8625335)
+(Polkadot.js Apps on the public testnet endpoint; the testnet Taostats site needs a staff login).
 
 **What runs.** One process per neuron, started by `scripts/testnet.sh` (below). A round lasts one tempo: 300 blocks
 until the deadline plus 60 blocks for reveals (72 minutes).
