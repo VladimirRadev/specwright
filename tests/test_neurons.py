@@ -174,3 +174,14 @@ def test_round_that_cannot_be_scored_for_a_whole_round_is_given_up(net, monkeypa
     assert net.val.step() is None  # two rounds ahead: round 1 is dropped and round 3 adopted
     st = ValidatorState.load(net.tmp / "validator.json")
     assert protocol.parse_pack_commitment(st.pending).round == 3 and st.last_round == 0
+
+
+def test_owner_seals_past_the_deadline_when_blocks_are_slower_than_12_s(net, monkeypatch):
+    # Testnet 698 round 32: blocks came every 14 s, not 12, so the deadline block arrived 600 s after the owner's
+    # estimate, the hidden set opened before it, and every validator rejected the round.
+    ch = net.ch
+    ch.block = 1000
+    monkeypatch.setattr(ch, "timestamp", lambda block=None: T0 + 15.0 * (ch.block if block is None else block))
+    info = neurons.Owner(ch, wallet("owner"), net.pub, window=297, reveal_window=60, answer=CERT).step()
+    sealed = (net.www / f"round{info.round}-hidden.tle").read_text()
+    assert protocol.timelock_ok(protocol.sealed_round(sealed), ch.timestamp(info.deadline))

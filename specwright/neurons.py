@@ -53,8 +53,12 @@ class Owner:
 
     def start_round(self, r: int) -> protocol.PackInfo:
         pack = build_pack(r, seed=secrets.randbits(64), answer=self.answer or load_private_answer(), **self.pack_args)
-        deadline = self.chain.block + self.window
-        deadline_ts = self.chain.timestamp() + self.window * self.chain.block_time()
+        block, now = self.chain.block, self.chain.timestamp()
+        deadline = block + self.window
+        # The testnet slows to 14-15 s per block at times: estimate with the slower of 12 s and the last 300 blocks.
+        n = min(300, block - 1)
+        per_block = max(self.chain.block_time(), (now - self.chain.timestamp(block - n)) / n if n > 0 else 0.0)
+        deadline_ts = now + self.window * per_block
         sealed = protocol.seal(pack.hidden_bytes(), protocol.reveal_round_for(deadline_ts, self.margin)).encode()
         challenge = pack.challenge().to_json()
         self.publisher.write(f"round{r}-challenge.json", challenge)

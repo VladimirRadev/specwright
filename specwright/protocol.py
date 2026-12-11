@@ -21,7 +21,7 @@ from pathlib import Path
 import bittensor as bt
 
 SUITE_TAG, PACK_TAG = "sw1", "swp1"
-TIMELOCK_MARGIN_SECONDS = 60  # covers block-time drift between the owner's estimate and the real deadline
+TIMELOCK_MARGIN_SECONDS = 300  # covers 1 s per block of drift over a 297-block window; opens inside the 720 s reveal window
 ALLOWED_HOSTS = ("raw.githubusercontent.com", "gist.githubusercontent.com")
 MAX_FETCH_BYTES = 262_144
 
