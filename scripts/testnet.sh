@@ -79,7 +79,8 @@ EOF
 
 snapshot() {  # evidence for the repo: validator round reports, hotkey -> role, a metagraph reading
   out=$REPO/evidence/testnet-$NETUID
-  mkdir -p "$out" && cp "$SW"/reports/round*.json "$out"/ 2>/dev/null
+  mkdir -p "$out/ownerval" && cp "$SW"/reports/round*.json "$out"/ 2>/dev/null
+  cp "$SW"/reports-owner/round*.json "$out"/ownerval/ 2>/dev/null  # same code on the owner hotkey: a second record
   "$PY" -c 'import json, sys, pathlib; print(json.dumps({json.loads(p.read_text())["ss58Address"]: p.name[:-7]
     for p in sorted(pathlib.Path(sys.argv[1]).glob("*pub.txt"))}, indent=1))' "$WALLET_PATH/$WALLET/hotkeys" > "$out/names.json"
   { date -u '+%F %T UTC'; status | grep -v '^[a-z0-9]* *\(running\|STOPPED\)'; } > "$out/metagraph.txt"

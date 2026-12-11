@@ -60,6 +60,20 @@ After round 3 the validator's moving averages are miner1 0.380, the best public 
 so its weights give miner1 100% (`btcli query weights --netuid 698 --network test` printed `{"1": {"2": 1.0}}`
 on 10 Dec).
 
+**All rounds so far** (24 scored rounds out of rounds 1-31, reports in `evidence/testnet-698/` and, from the owner
+hotkey's validator, `evidence/testnet-698/ownerval/`): miner1 averages 0.364, the public answer suite 0.332, the
+public template 0.302; pinned, copier, sybil and fingerprint score 0.000 in every round. Miner1's one zero is
+round 31, "not revealed": the host PC slept from 12:20 to 17:12 Sofia on 11 Dec, past the reveal window. Rounds
+4-6, 13, 20, 28 and 29 have no report: a validator bug dropped a round when the owner posted the next one before
+the validator's first poll after the reveal window (fixed on 11 Dec; regression tests in `tests/test_neurons.py`),
+and round 20 also started 515 blocks late after the PC restarted.
+
+**Incentive on chain** (11 Dec 2026, block 8,636,290): both weight rows give miner1 100%
+(`btcli query weights --netuid 698 --network test --json` printed `{"0":{"2":1.0},"1":{"2":1.0}}`), and the
+metagraph shows miner1 (UID 2) with consensus 1.0 and **incentive 1.0**; the four attacker hotkeys have incentive 0
+(`evidence/testnet-698/metagraph.txt`, read at block 8,638,584). Miner1's incentive first turned non-zero at block
+8,627,159 on 10 Dec.
+
 **Check it yourself** (bittensor 11.3.7):
 
 ```bash
@@ -83,12 +97,13 @@ subnet's stake weight (92% at block 8,626,430, against 8% for the staked validat
 stake-weighted with kappa 0.5, so while the owner hotkey set no weights, every miner's consensus weight was 0 and no
 miner received incentive, although the validator's weights already pointed to miner1. Two fixes are in place: the
 owner hotkey delegates 100% of its stake weight to the validator hotkey as a childkey (`btcli tx set-children`,
-active after the chain's 7,200-block cooldown, at block 8,633,813), and until then the owner hotkey runs the same
-deterministic validator code, so consensus follows the same scores.
+active after the chain's 7,200-block cooldown; the chain's `ChildKeys` storage shows it in force at block
+8,638,583), and the owner hotkey also runs the same deterministic validator code, so both weight rows follow the
+same scores.
 
 **Operating it.** `scripts/testnet.sh start | stop | restart | status | snapshot`. Each neuron is a detached process
 (`setsid nohup`) that logs to `~/.cache/specwright-testnet/logs/`; `status` prints the processes and the metagraph;
-`snapshot` copies the validator's round reports into `evidence/testnet-698/`. A user crontab line
+`snapshot` copies both validators' round reports into `evidence/testnet-698/`. A user crontab line
 (`scripts/testnet.sh cron` prints it) starts the neurons again after the machine restarts. Registration on subnet 698
 burns the chain's floating cost (τ0.0005 at the floor, half-life 360 blocks).
 

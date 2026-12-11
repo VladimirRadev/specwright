@@ -1,8 +1,8 @@
-2026-12-10 00:18:17 UTC
-subnet 698 at block 8626619
-  uid  0 owner        incentive 0.0000  dividends 0.0000
-  uid  1 validator    incentive 0.0000  dividends 0.0000
-  uid  2 miner1       incentive 0.0000  dividends 0.0000
+2026-12-11 16:21:35 UTC
+subnet 698 at block 8638584
+  uid  0 owner        incentive 0.0000  dividends 0.7611
+  uid  1 validator    incentive 0.0000  dividends 0.2389
+  uid  2 miner1       incentive 1.0000  dividends 0.0000
   uid  3 pinned       incentive 0.0000  dividends 0.0000
   uid  4 copier       incentive 0.0000  dividends 0.0000
   uid  5 sybil        incentive 0.0000  dividends 0.0000
