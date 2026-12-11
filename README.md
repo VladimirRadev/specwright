@@ -19,8 +19,9 @@ one with a score, and each attacker scores 0 for the reason the mechanism predic
 **Pitch deck (9 slides, PDF):** [docs/specwright-pitch-deck.pdf](docs/specwright-pitch-deck.pdf): problem, buyers, mechanism,
 attacks, live results, why Bittensor, economics and go-to-market, roadmap.
 
-**Demo video (2:18):** https://youtu.be/AZyTythr4Qw (the mechanism, the local-chain run, the static check,
-the sandbox, commit-reveal and the timelock, the testnet plan; real terminal output only).
+**Demo video (3:51):** https://youtu.be/t-NgT4EAwK4 (the problem, the mechanism, the live testnet subnet 698, the
+validator reports, weights and incentive on chain, buyers, economics, the difference from Proven; real terminal output
+only). Earlier cut (2:18, local chain, static check, sandbox, timelock): https://youtu.be/AZyTythr4Qw.
 
 ## Live testnet (NetUID 698)
 
