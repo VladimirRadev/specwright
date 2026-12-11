@@ -110,7 +110,11 @@ class Validator:
         state = ValidatorState.load(self.state_path)
         owner, seen = current_pack(self.chain)
         pending = protocol.parse_pack_commitment(state.pending) if state.pending else None
-        if seen is not None and seen.round > max(state.last_round, pending.round if pending else 0):
+        # The owner starts round N+1 a few blocks after round N's reveal window, so an unscored round N is kept
+        # until it is scored; it is given up only when scoring has failed for a whole round (owner two rounds on).
+        unscored = pending is not None and pending.round > state.last_round
+        if seen is not None and seen.round > max(state.last_round, pending.round if pending else 0) \
+                and not (unscored and seen.round == pending.round + 1):
             pending = seen  # the first commitment seen for a round fixes its deadline; later edits are ignored
             state.pending = protocol.format_pack_commitment(seen)
         block, report, info = self.chain.block, None, pending

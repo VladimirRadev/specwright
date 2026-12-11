@@ -139,3 +139,38 @@ def test_validator_keeps_the_first_deadline_it_saw(net):
     ch.commit(wallet("owner"), protocol.format_pack_commitment(protocol.PackInfo(1, 90, 99, "a" * 64, "b" * 64, info.base_url)))
     net.val.step()
     assert protocol.parse_pack_commitment(ValidatorState.load(net.tmp / "validator.json").pending).deadline == 30
+
+
+def test_round_is_scored_even_after_the_owner_starts_the_next_one(net):
+    # Testnet 698 lost rounds 4-6, 13, 20, 27 and 28 this way: the owner posts round N+1 five blocks after round
+    # N's reveal window, and a validator whose poll came later replaced the unscored round N with round N+1.
+    ch = net.ch
+    owner = neurons.Owner(ch, wallet("owner"), net.pub, window=20, reveal_window=10, margin=-120, answer=CERT)
+    first = owner.step()
+    assert net.val.step() is None  # round 1 seen while it is open
+    ch.block = first.reveal_end + 1
+    second = owner.step()
+    assert second.round == 2
+    assert "round rejected" in net.val.step()  # round 1 is still scored
+    assert (net.tmp / "reports" / "round1.json").exists()
+    assert net.val.step() is None  # now round 2 is adopted
+    ch.block = second.reveal_end + 1
+    assert "round rejected" in net.val.step()
+    assert ValidatorState.load(net.tmp / "validator.json").last_round == 2
+
+
+def test_round_that_cannot_be_scored_for_a_whole_round_is_given_up(net, monkeypatch):
+    ch = net.ch
+    owner = neurons.Owner(ch, wallet("owner"), net.pub, window=20, reveal_window=10, margin=-120, answer=CERT)
+    first = owner.step()
+    net.val.step()
+    monkeypatch.setattr(net.val, "score", lambda *a: (_ for _ in ()).throw(RuntimeError("gist unreachable")))
+    ch.block = first.reveal_end + 1
+    second = owner.step()
+    with pytest.raises(RuntimeError):
+        net.val.step()  # round 1 is kept while the owner is one round ahead
+    ch.block = second.reveal_end + 1
+    owner.step()
+    assert net.val.step() is None  # two rounds ahead: round 1 is dropped and round 3 adopted
+    st = ValidatorState.load(net.tmp / "validator.json")
+    assert protocol.parse_pack_commitment(st.pending).round == 3 and st.last_round == 0
