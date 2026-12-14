@@ -1,0 +1,6 @@
+{
+ "round rejected": {
+  "score": 0.0,
+  "reason": "hidden set was decryptable before the deadline block"
+ }
+}
