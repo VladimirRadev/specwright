@@ -182,7 +182,13 @@ hotkeys; no dev key and no sudo.
 
 **Sandbox.** Each forge run is `unshare --user --map-root-user --net` (no network; the evaluator refuses to run
 if `unshare` or `prlimit` is missing) plus `prlimit` (120 s CPU, 8 GB address space, 256 MB files, 1024 open
-files, no core dumps). Forge gets only `PATH`, a workspace `HOME` and `SW_VARIANT`, never the validator's
+files, no core dumps). On macOS, which has neither tool, each run is `/usr/bin/sandbox-exec` with a profile
+that denies all network access (DNS, loopback and Unix sockets included) and every file write outside the run's
+work folder (plus `/dev/null` and the terminal), and the same limits are set with `setrlimit` by a small Python
+wrapper that then execs forge; the evaluator refuses to run without `sandbox-exec`. macOS cannot enforce the
+8 GB address-space limit (every process already reserves about 460 GB of address space for the system
+libraries), so there memory is bounded only by forge's `memory_limit`, the gas limit and the timeouts.
+Forge gets only `PATH`, a workspace `HOME` and `SW_VARIANT`, never the validator's
 environment. The generated `foundry.toml` sets `offline = true`, `ffi = false`, `gas_limit = 30000000` per test
 and `memory_limit = 32 MB`; tests run with `--threads 1`. Limits: 120 s build, 30 s per variant, 240 s total per
 suite. Correct references run first and the run stops at the first false alarm; a timeout counts as a failure.
@@ -235,7 +241,7 @@ suite. Correct references run first and the run stops at the first false alarm; 
 ## Run
 
 Python 3.12 with `bittensor==11.3.7` and `pytest==8.4.2`; Foundry 1.10.0 with solc 0.8.28; `unshare` and
-`prlimit` (util-linux).
+`prlimit` (util-linux) on Linux, `/usr/bin/sandbox-exec` (part of the system) on macOS.
 
 ```bash
 python -m pytest -q                 # unit, static-check, sandbox, incentive and neuron tests with real forge runs
