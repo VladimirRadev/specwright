@@ -56,6 +56,8 @@ jobs:
           key: live-${{ env.CODE }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Build the page
         run: python scripts/build_page.py live site | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build the game (its results are stored in play/results.json, tests/test_game.py checks them)
+        run: python scripts/build_game.py page site/play
       - name: Read the newest rounds again, from nothing, and compare them with the page
         run: python scripts/check_rounds.py --last 2 --compare site/index.html
       - if: github.ref == 'refs/heads/main' && vars.LIVE_PAGE == 'on' # an artifact of a public repository is public
