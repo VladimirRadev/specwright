@@ -74,9 +74,10 @@ def url_of(entry: dict) -> str | None:
     return url if url.startswith("https://gist.githubusercontent.com/") else None
 
 
-def recorded_agreement(data: dict, folder: Path) -> tuple[int, int]:
-    """(same, compared): results that our validator wrote down when the round ran, against this replay."""
-    known, same, total = set(names()), 0, 0
+def recorded_agreement(data: dict, folder: Path) -> tuple[int, list[int]]:
+    """Results that our validator wrote down when the rounds ran, against this replay: how many were compared,
+    and the round number of each one that differs."""
+    known, total, differ = set(names()), 0, []
     for r in data["rounds"]:
         path = folder / f"round{r['round']}.json"
         if not path.exists():
@@ -87,8 +88,9 @@ def recorded_agreement(data: dict, folder: Path) -> tuple[int, int]:
             if report.get(h, {}).get("reason") == "no commitment":
                 continue
             total += 1
-            same += cell(then, h) == cell(r, h)
-    return same, total
+            if cell(then, h) != cell(r, h):
+                differ.append(r["round"])
+    return total, differ
 
 
 def headline(data: dict) -> str:
@@ -149,9 +151,11 @@ def build(data: dict, template: str, evidence: Path) -> str:
                 f"({lost / (end - start):.0%} of the time)."
                 + (f" In {len(absent)} rounds ({', '.join(map(str, absent))}) nobody handed in an answer." if absent else "")
                 + (f" The judging code threw out {len(thrown)} rounds ({', '.join(map(str, thrown))}), because their hidden versions could be opened before the deadline." if thrown else ""))
-    same, total = recorded_agreement(data, evidence)
+    total, differ = recorded_agreement(data, evidence)
+    apart = f" The other {len(differ)} are in round {', '.join(map(str, sorted(set(differ))))}." if differ else ""
     pay = [{h: r["entries"].get(hotkeys[h], {}).get("pay", 0.0) for h in WHO} for r in rounds if r["entries"]]
     full = sum(1 for p in pay if p["miner1"] == 1.0)
+    nobody = sum(1 for p in pay if not any(p.values()))
     cheated = sum(1 for p in pay if any(p[c] for c in CHEATERS))
 
     who = [hotkeys[role] for role in WHO]
@@ -171,9 +175,10 @@ def build(data: dict, template: str, evidence: Path) -> str:
         axis=axis, rows="\n".join(rows) + off, gap_text=gap_text, table=html_table,
         gaps="\n".join(f"<tr class='keep'><td>{utc(a)}</td><td>{utc(b)}</td><td>{span(b - a)}</td>"
                        f"<td>{escape(CAUSES.get(n, 'Not recorded.'))}</td></tr>" for n, a, b in reversed(gaps)),
-        recorded=(f"Our judge wrote down {total:,} results while the rounds ran; {same:,} of them are the same as here." if total else ""),
-        paid=(f"In {full} of {len(pay)} rounds it gave the fair one 100% of the participants' pay; "
-              + ("no cheater got any in any round." if not cheated else f"in {cheated} rounds a cheater got some.")),
+        recorded=(f"Our judge wrote down {total:,} results while the rounds ran; {total - len(differ):,} of them are the same as here.{apart}" if total else ""),
+        paid=(f"In {full} of {len(pay)} rounds it gave the fair one 100% of the participants' pay"
+              + (f", in {nobody} it paid nobody (at the start and after pauses)" if nobody else "") + ". "
+              + ("No cheater got any in any round." if not cheated else f"In {cheated} rounds a cheater got some.")),
         data=json.dumps(shown, separators=(",", ":")).replace("<", "\\u003c"))
 
 

@@ -91,6 +91,10 @@ deadline block, so the validators refused both (fixed on 11 Dec by a larger time
 validators disagree on how many mutants two suites catch and on whether one attacker revealed: most likely forge runs
 and one download timed out on a busy host, and an unfinished run counts as "not caught". No attacker scored in either.
 
+A replay of all 200 rounds from public data alone ([how](#check-it-yourself), 23 Dec) gives the same score and the same
+reason as the validator's report in 1,319 of 1,323 entries; the other four are all in round 68. It also scores the seven
+rounds without a report: miner1 is valid there and every attacker scores 0.
+
 **Incentive on chain** (11 Dec 2026, block 8,636,290): both weight rows give miner1 100%
 (`btcli query weights --netuid 698 --network test --json` printed `{"0":{"2":1.0},"1":{"2":1.0}}`), and the
 metagraph shows miner1 (UID 2) with consensus 1.0 and **incentive 1.0**; the four attacker hotkeys have incentive 0
@@ -104,7 +108,8 @@ The rounds are only as steady as the computer they run on. The chain's own recor
 more than 30 minutes, 22,781 of 95,262 blocks (24%, about 76 of 318 hours); the longest are 9,447 blocks from
 12 December and 7,220 blocks from 18 December. The last one, on 22 December, was not a fault of the neurons: a command for another project on the same computer (`pkill -f <name> -n`, which on macOS reads `-n` as a
 second pattern and so matched `--network` and `--netuid`) stopped all eight processes at once. A guard now starts a
-stopped neuron again within ten minutes.
+stopped neuron again within ten minutes. After six of the eight pauses the chain paid no miner at all for one to six
+rounds; with the first four rounds that makes 23 of 198 rounds without pay for miner1, and none with pay for an attacker.
 
 ### Check it yourself
 

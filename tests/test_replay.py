@@ -131,11 +131,11 @@ def test_recorded_reports_are_compared_and_not_assumed(tmp_path):
     data = made_up(2)
     for r in data["rounds"]:
         (tmp_path / f"round{r['round']}.json").write_text(json.dumps(r["entries"]))
-    assert build_page.recorded_agreement(data, tmp_path) == (10, 10)
+    assert build_page.recorded_agreement(data, tmp_path) == (10, [])
     other = copy.deepcopy(data["rounds"][0]["entries"])
     other[HOTKEY["miner1"]]["score"] = 0.1
     (tmp_path / "round1.json").write_text(json.dumps(other))
-    assert build_page.recorded_agreement(data, tmp_path) == (9, 10)
+    assert build_page.recorded_agreement(data, tmp_path) == (10, [1])
 
 
 def test_readme_numbers_are_the_ones_of_the_recorded_reports():
