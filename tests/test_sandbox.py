@@ -181,7 +181,8 @@ def test_setrlimit_wrapper_enforces_each_limit(tmp_path, limit, code, failure):
     """The macOS wrapper with a small limit fails the command; the same command without it succeeds."""
     limited = _run(evaluator.rlimit_wrapper(limit) + [sys.executable, "-I", "-c", code, str(tmp_path / "big")])
     if isinstance(failure, int):
-        assert limited.returncode == failure, limited
+        # soft and hard limit are equal: macOS sends SIGXCPU, Linux kills at the hard limit
+        assert limited.returncode in (failure, -signal.SIGKILL), limited
     else:
         assert limited.returncode != 0 and failure in limited.stderr, limited
     if "fsize" in limit:
