@@ -169,8 +169,9 @@ def replay(out: Path | None, last: int | None, network: str = "test", netuid: in
     head = chain.block
     done = [(opened, i) for opened, i in found if i.reveal_end < head]
     if last:
-        # shortcut: remembers round 1 and the checked rounds, not those between; only a full run is exact when a
-        # miner changes its suite in a later round and someone copies that one
+        # shortcut: remembers round 1 (a token) and the checked rounds, not those between; only a full run is exact when a
+        # miner changes its suite in a later round and someone copies that one, or commits a copy in a round of another
+        # kind before the miner itself
         first = chain.commitment(chain.owner_hotkey(), block=ROUND_1_DEADLINE)
         done = [(first[0], parse_pack_commitment(first[1]))] + [d for d in done[-last:] if d[1].round > 1]
     for opened, info in done:

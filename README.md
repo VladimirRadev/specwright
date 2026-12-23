@@ -31,7 +31,7 @@ Track 1 (Build a Subnet).
 | Technical execution | [The live page](https://vladimirradev.github.io/specwright/), built from the chain by GitHub, and [one command](#check-it-yourself) that judges every round again without a key |
 | Market | [The bZx mistake](#the-bzx-mistake); buyers in the [pitch deck](docs/specwright-pitch-deck.pdf) |
 | Why Bittensor | Thinking of every test that matters is hard; checking one version takes about 0.2 seconds, and anybody can run the check again |
-| Scalability | [Notes and limits](#notes-and-limits): one contract family today |
+| Scalability | [Kinds of contracts](#kinds-of-contracts): a token, a lending pool, pay over time, an auction; a new kind is one folder. The subnet itself has run token rounds only so far |
 | Go-to-market | [Pitch deck](docs/specwright-pitch-deck.pdf). No customer has paid yet |
 
 **Live on Bittensor testnet as NetUID 698** (registered 9 Dec 2026). An owner, two validators, an honest
@@ -256,11 +256,13 @@ makes worthless.
 Three long-running neurons (`specwright/neurons.py`, started by `scripts/neuron.py`) sign only with their own
 hotkeys; no dev key and no sudo.
 
-1. **Owner.** Builds a challenge pack (`specwright/packs.py`): the specification, one *shown* implementation
-   (buggy with probability 0.3, so miners cannot treat it as the truth) and a hidden set of 3 correct references
-   plus up to 18 mutants. A mutant is kept only if the owner's **private answer suite** kills it. That suite is
-   not in this repository; only its SHA-256 is (`specwright/families/erc20/private_answer.sha256`), and the
-   pack builder refuses a file with another hash. The hidden set is sealed with the drand timelock to the round
+1. **Owner.** Takes the next [kind of contract](#kinds-of-contracts) and builds a challenge pack
+   (`specwright/packs.py`): the kind's specification, one *shown* implementation (buggy with probability 0.3, so
+   miners cannot treat it as the truth) and a hidden set of 3 correct references plus up to 18 mutants. The shown
+   one and the references are picked so that they never all agree on a point the specification leaves open. A mutant is
+   kept only if the owner's **private answer suite** kills it. That suite is not in this repository; only its
+   SHA-256 is (`specwright/families/<kind>/private_answer.sha256`), and the pack builder refuses a file with
+   another hash. The hidden set is sealed with the drand timelock to the round
    at the deadline block's expected time plus 300 seconds. The owner publishes `round<N>-challenge.json` and
    `round<N>-hidden.tle` at its base URL and commits on chain
    `swp1:<round>:<deadline block>:<reveal end block>:<sha256 challenge>:<sha256 sealed set>:<base URL>`.
@@ -283,6 +285,50 @@ hotkeys; no dev key and no sudo.
    - evaluates and scores (below), updates moving averages, sets weights, and saves its state to a JSON file.
      Hotkeys that are no longer registered are dropped from the state, so a re-registered UID starts fresh.
      Weights are re-set every 120 blocks even without a new round.
+
+## Kinds of contracts
+
+The kind is a property of the round. One folder in `specwright/families/` holds everything that belongs to a kind: the
+specification and the harness that miners get, the maker of correct and broken versions, the public answers and the
+SHA-256 of the private one. The evaluator, the scoring, the neurons and the public check are the same code for all kinds.
+
+| Kind | In plain words | What can go wrong | Of 17 bug patterns the public answer / miner1 / the private answer catches |
+|---|---|---|---|
+| `erc20` | A token: who has how much, and who may send it | Tokens appear twice, or somebody sends yours | 16 / 17 / 17 |
+| `lending` | Leave gold as security, borrow coins for up to half of it, pay back with 10% interest a year | The security leaves although a debt is open; interest is lost or charged twice | 9 / 15 / 17 |
+| `vesting` | Pay that is earned second by second over a year; the employer can stop it | Pay comes too early, twice, or is lost when the plan is stopped | 10 / 15 / 17 |
+| `auction` | The highest bid gets the item, everybody else gets their coins back | A lost bid is not given back, or the seller is never paid | 10 / 15 / 17 |
+
+Each kind has 192 correct versions. They differ in what its specification leaves open and in the way they are written, and
+the two public suites, miner1's suite and the private answer pass on all of them. Miner1 misses two bug patterns in each of
+the three newer kinds, so there is something left to earn for a better miner.
+
+The main risk of a new kind is a rule that says less than our tests demand: it would punish honest miners. So a second reader, a
+separate AI agent, was asked to write three programs and one suite per kind from the specification alone, before reading our
+versions. All our suites accept its nine programs ([`tests/second_reader/`](tests/second_reader)); its suites pass on all 192
+correct versions and catch at least 16 of the 17 bug patterns.
+
+**State on 24 December 2026.** Subnet 698 has run token rounds only. The other kinds ran in local rounds, with the pack
+builder, the miners' strategies and the validator's scoring in one process and one memory for all kinds, without a chain:
+48 rounds, 12 of each kind. Miner1 was valid and better than both public suites in all 48, and the four cheaters got 0 points in
+192 tries ([record](evidence/local-kinds-2026-12-24)).
+
+```bash
+python scripts/try_kind.py versions lending                             # all correct versions and all bugs, needs the owner's private answers
+python scripts/try_kind.py rounds erc20,lending,vesting,auction 48      # the rounds above
+```
+
+**Mistakes of the same sort in real programs.** The first is the [bZx mistake](#the-bzx-mistake) for the token. In March 2023
+the lending protocol Euler was exploited for about 197 million dollars; Euler
+[named the cause](https://www.euler.finance/blog/war-peace-behind-the-scenes-of-eulers-240m-exploit-recovery) "a single missing
+line of code": one function let security leave without checking the debt (all of it came back). Our `withdraw_ignores_debt` is
+that sort of mistake. An [auction contract](https://sourcify.dev/server/v2/contract/1/0xF42c318dbfBaab0EEE040279C6a2588Fa01a961d?fields=sources)
+on Ethereum pays its seller only when a count of refunds has reached a count of bids, and the two count different things:
+11,539.5 ether were still locked in it on 23 December 2026. Our `finish_waits_for_refunds` is that sort of mistake. These are
+our own small programs, not copies of theirs.
+
+**A new kind** is one folder and one line in `specwright/families/__init__.py`. Once a kind has been used on the subnet, its
+specification, harness and public answers must not change, because every validator judges the old rounds with them.
 
 ## Evaluator (`specwright/evaluator.py`)
 
@@ -313,7 +359,8 @@ wrapper that then execs forge; the evaluator refuses to run without `sandbox-exe
 libraries), so there memory is bounded only by forge's `memory_limit`, the gas limit and the timeouts.
 Forge gets only `PATH`, a workspace `HOME` and `SW_VARIANT`, never the validator's
 environment. The generated `foundry.toml` sets `offline = true`, `ffi = false`, `gas_limit = 30000000` per test
-and `memory_limit = 32 MB`; tests run with `--threads 1`. Limits: 120 s build, 30 s per variant, 240 s total per
+and `memory_limit = 32 MB`; tests run with `--threads 1`. After every suite the inputs that forge keeps from failed tests are
+deleted, so a verdict does not depend on who was judged before, and forge does not search for the smallest failing input. Limits: 120 s build, 30 s per variant, 240 s total per
 suite. Correct references run first and the run stops at the first false alarm; a timeout counts as a failure.
 
 ## Scoring (`specwright/scoring.py`, `specwright/validator.py`)
@@ -321,15 +368,20 @@ suite. Correct references run first and the run stops at the first false alarm; 
 - A suite that fails on **any** correct reference scores 0 for the round (false alarm).
 - Each mutant is worth one point, **split equally among the valid suites that kill it**; the sum is divided by
   the number of mutants.
-- Two **public suites** take part in every round as if committed before everyone: the public template miner's
-  output and the public answer suite (`specwright/families/erc20/public_answer.t.sol`, correct but deliberately
-  weaker than the private one).
+- Two **public suites** of the round's kind take part in every round as if committed before everyone: the public
+  template miner's output and the public answer suite (`specwright/families/<kind>/public_answer.t.sol`, correct
+  but deliberately weaker than the private one).
 - Suites with **identical pass/fail results are one entry**; the earliest commitment keeps the credit and the
   others score 0 ("same results as ..."). This is what stops an operator from padding copies of one suite
   across many hotkeys: without it, every copy would take an extra share of each mutant's point.
-- A suite that matches a public suite or a suite another hotkey had evaluated in an earlier round (statement
-  Jaccard similarity of at least 0.9), or contains at least 90% of such a miner's suite, is a replay and
-  scores 0. Only evaluated suites are remembered for this. Building on a public suite is allowed.
+- A suite that repeats a public suite, or a suite another hotkey had evaluated in an earlier round, is a replay and scores 0.
+  It repeats it if nearly all statements are the same (Jaccard similarity of at least 0.9), or if it contains at least 90%
+  of that suite's statements, among them 75% of the statements that stand in no public suite (padding does not help).
+  A suite with fewer than 8 statements of its own is too small for the second rule: otherwise one tiny suite of common
+  statements would turn every later one into its copy.
+- Only evaluated suites are remembered, and of look-alikes in one round only the one committed first. Building on a public
+  suite is allowed. A suite its hotkey has published before is compared only with those published up to then: a later
+  look-alike cannot take its points.
 - Moving average per miner: `E <- 0.9 E + 0.1 score`. Weights: `w ~ max(0, E - E_public)^2`, where `E_public`
   is the moving average of the better public suite. If nobody beats it, all weight goes to the owner hotkey,
   whose miner emission the chain burns.
@@ -346,6 +398,7 @@ suite. Correct references run first and the run stops at the first false alarm; 
 | Copying a revealed suite | its commitment is after the deadline → 0 | `test_copying_after_the_deadline_is_a_late_commitment`, `tests/test_neurons.py` |
 | Copying another hotkey's commitment, or revealing something else | hash binds hotkey, round and salt → 0 | `test_reveal_must_match_hotkey_round_and_salt` |
 | Replaying (or padding) another miner's suite from an earlier round | replay → 0 | `test_padded_replay_of_an_earlier_suite_is_excluded` |
+| Publishing a part of the honest suite, or a few common statements, so that the honest one counts as its copy | the honest suite is not compared with later ones, and tiny suites are not compared at all | `test_a_later_look_alike_does_not_turn_an_earlier_suite_into_a_replay`, `test_a_few_common_statements_do_not_make_an_honest_suite_a_copy` |
 | Owner seals the hidden set to open before the deadline | validators reject the round | `test_hidden_set_that_opens_before_the_deadline_rejects_the_round` |
 | Owner moves the deadline after seeing commitments | validators keep the first deadline they saw | `test_validator_keeps_the_first_deadline_it_saw` |
 
@@ -353,9 +406,10 @@ suite. Correct references run first and the run stops at the first false alarm; 
 
 `specwright/miners.py`. A strategy is any object with `write_suite(challenge) -> str`.
 
-- `TemplateMiner`: fixed test templates selected by rules matched against the specification's requirement
-  lines. `TemplateMiner()` is the public template (a public suite, so it earns nothing);
-  `TemplateMiner(extended=True)` adds three rules and is the demo miner `scripts/neuron.py miner` runs.
+- `TemplateMiner`: fixed test templates of the round's kind (`specwright/families/<kind>/rules.py`), selected by rules
+  matched against the specification's requirement lines. `TemplateMiner()` is the public template (a public suite, so
+  it earns nothing); `TemplateMiner(extended=True)` adds more rules (three for the token) and is the demo miner
+  `scripts/neuron.py miner` runs.
 - `PinnedMiner`, `AlwaysFailMiner`, `EmptyMiner`, `FingerprintMiner`, `cosmetic_copy`, `padded_copy`: attackers
   used by the tests and the local run.
 - **LLM miner (not included):** implement `write_suite` by sending `challenge.spec`, `challenge.base` and
@@ -378,20 +432,21 @@ reports keyed by hotkey, `names.json` mapping hotkeys to roles, final metagraph)
 is the earlier run, before the fixes.
 
 If your shell exports a foreign `PYTHONPATH` (ROS does), run Python with `env -u PYTHONPATH`. The owner needs
-its private answer suite at `~/.config/hackathons/bittensor/erc20_private_answer.t.sol` (or `SW_PRIVATE_ANSWER`);
-without it the local run certifies with the test stand-in `tests/certifier_for_tests.t.sol`.
+its private answer suites, one file `<kind>_private_answer.t.sol` for each kind it uses, in
+`~/.config/hackathons/bittensor/` (or the folder `SW_PRIVATE_ANSWERS`). The local chain run uses token rounds; without
+the private answer it certifies with the test stand-in `tests/certifier_for_tests.t.sol`.
 
 **Testnet.** One process per neuron (see the docstring of `scripts/neuron.py`); `scripts/testnet.sh` runs the
 live subnet 698 this way:
 
 ```bash
-python scripts/neuron.py owner     --netuid N --wallet W --hotkey owner     --publish gist:<user>/<gist id>
+python scripts/neuron.py owner     --netuid N --wallet W --hotkey owner     --publish gist:<user>/<gist id> --kinds erc20,lending
 python scripts/neuron.py validator --netuid N --wallet W --hotkey validator --state validator.json --reports reports/
 python scripts/neuron.py miner     --netuid N --wallet W --hotkey miner1    --publish gist:<user>/<gist id> --state miner1.json
 ```
 
 The default round is 150 blocks to the deadline plus 50 blocks of reveal window (40 minutes at 12-second
-blocks); subnet 698 runs 300 + 60 (one tempo). Miners take `--strategy template|pinned|copier|sybil|fingerprint`.
+blocks); subnet 698 runs 300 + 60 (one tempo). `--kinds` names the kinds of contracts the rounds take in turn (default: `erc20` only). Miners take `--strategy template|pinned|copier|sybil|fingerprint`.
 
 ### Local chain
 
@@ -417,9 +472,12 @@ round"); the validator keeps the scored round and retries the weight call on the
 - A validator recognises a copied suite by its memory of earlier rounds. One that starts with an empty memory sees
   the honest miner and its copy on a second hotkey as equals and pays whichever committed first; the copy still adds
   nothing to what the pair earns together. Such a validator should start from the `state.json` that
-  `scripts/check_rounds.py --out DIR` rebuilds from the chain.
-- One contract family so far (ERC-20 core, `specwright/families/erc20`), with 192 correct variants and
-  17 bug patterns plus generic syntactic mutants.
+  `scripts/check_rounds.py --out DIR` rebuilds from the chain. The first round of a new kind is such a moment for every
+  validator; `scripts/testnet.sh` therefore lets our copy wait for 25 blocks after a round opens.
+- Every round on subnet 698 so far was about a token. The three newer [kinds](#kinds-of-contracts) have run in local rounds
+  only.
+- The bug patterns of every kind are public (`BUGS` in `specwright/families/<kind>/render.py`), so a miner can write a test
+  for each of them. That is good practice, but it says little about mistakes nobody has listed yet.
 - The owner is trusted not to leak the hidden set or the private answer suite before a deadline. The timelock,
   the on-chain hashes and the first-seen deadline stop the owner from changing a round after the fact, not from
   telling a friend.

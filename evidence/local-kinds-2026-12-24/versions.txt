@@ -1,0 +1,74 @@
+commit 60e8221, python scripts/try_kind.py versions erc20,lending,vesting,auction
+erc20: 192 correct versions, 192 different texts, 2,092 characters at most
+  public template      passes on 192 of 192
+  public answer suite  passes on 192 of 192
+  miner1               passes on 192 of 192
+  private answer       passes on 192 of 192
+17 bugs, each written in 4 ways:
+  public template      catches 15, misses {'from_balance_boundary': 4, 'from_self_mints': 4}
+  public answer suite  catches 16, misses {'from_balance_boundary': 4}
+  miner1               catches 17, misses none
+  private answer       catches 17, misses none
+92 small random changes compile, the private answer catches 80; the others are never used
+lending: 192 correct versions, 192 different texts, 2,959 characters at most
+  public template      passes on 192 of 192
+  public answer suite  passes on 192 of 192
+  miner1               passes on 192 of 192
+  private answer       passes on 192 of 192
+17 bugs, each written in 4 ways:
+  public template      catches 5, misses {'borrow_forgives_interest': 4, 'borrow_ignores_old_debt': 4, 'borrow_limit_without_interest': 4, 'deposit_restarts_count': 4, 'interest_charged_twice': 4, 'interest_rounded_down': 4, 'interest_whole_days': 4, 'limit_counts_all_gold': 4, 'repay_forgives_interest': 4, 'repay_lowers_callers_debt': 4, 'repay_needs_limit': 4, 'withdraw_limit_without_interest': 4}
+  public answer suite  catches 9, misses {'borrow_forgives_interest': 4, 'borrow_limit_without_interest': 4, 'deposit_restarts_count': 4, 'interest_rounded_down': 4, 'interest_whole_days': 4, 'repay_lowers_callers_debt': 4, 'repay_needs_limit': 4, 'withdraw_limit_without_interest': 4}
+  miner1               catches 15, misses {'deposit_restarts_count': 4, 'repay_needs_limit': 4}
+  private answer       catches 17, misses none
+What the rules leave open; a suite that demands it is wrong (accepted by / fails on correct versions):
+  revert=string        64 / 128
+  revert=custom        64 / 128
+  revert=bare          64 / 128
+  events=True          96 / 96
+  zero_ok=True         96 / 96
+  zero_ok=False        96 / 96
+  overpay_ok=True      96 / 96
+  overpay_ok=False     96 / 96
+96 small random changes compile, the private answer catches 52; the others are never used
+vesting: 192 correct versions, 192 different texts, 1,903 characters at most
+  public template      passes on 192 of 192
+  public answer suite  passes on 192 of 192
+  miner1               passes on 192 of 192
+  private answer       passes on 192 of 192
+17 bugs, each written in 4 ways:
+  public template      catches 6, misses {'counts_from_wait': 4, 'divides_first': 4, 'no_ceiling': 4, 'only_last_claim_counts': 4, 'stop_blocks_claims': 4, 'stop_counts_payments_twice': 4, 'stop_does_not_freeze': 4, 'stop_forgotten_after_the_year': 4, 'stop_in_the_wait_leaves_pay': 4, 'stops_twice': 4, 'wait_boundary': 4}
+  public answer suite  catches 10, misses {'only_last_claim_counts': 4, 'stop_blocks_claims': 4, 'stop_counts_payments_twice': 4, 'stop_forgotten_after_the_year': 4, 'stop_in_the_wait_leaves_pay': 4, 'stops_twice': 4, 'wait_boundary': 4}
+  miner1               catches 15, misses {'stop_forgotten_after_the_year': 4, 'stops_twice': 4}
+  private answer       catches 17, misses none
+What the rules leave open; a suite that demands it is wrong (accepted by / fails on correct versions):
+  revert=string        64 / 128
+  revert=custom        64 / 128
+  revert=bare          64 / 128
+  events=True          96 / 96
+  zero_ok=True         96 / 96
+  zero_ok=False        96 / 96
+  late_stop_ok=True    96 / 96
+  late_stop_ok=False   96 / 96
+56 small random changes compile, the private answer catches 32; the others are never used
+auction: 192 correct versions, 192 different texts, 2,686 characters at most
+  public template      passes on 192 of 192
+  public answer suite  passes on 192 of 192
+  miner1               passes on 192 of 192
+  private answer       passes on 192 of 192
+17 bugs, each written in 4 ways:
+  public template      catches 6, misses {'bid_in_the_closing_second': 4, 'every_bid_resets_the_clock': 4, 'extension_added_to_the_end': 4, 'finish_waits_for_refunds': 4, 'minimum_boundary': 4, 'no_bid_locks_the_item': 4, 'no_extension': 4, 'own_raise_lost': 4, 'refund_replaced': 4, 'refunds_end_with_finish': 4, 'seller_gets_everything': 4}
+  public answer suite  catches 10, misses {'bid_in_the_closing_second': 4, 'extension_added_to_the_end': 4, 'finish_waits_for_refunds': 4, 'own_raise_lost': 4, 'refund_replaced': 4, 'refunds_end_with_finish': 4, 'seller_gets_everything': 4}
+  miner1               catches 15, misses {'extension_added_to_the_end': 4, 'own_raise_lost': 4}
+  private answer       catches 17, misses none
+What the rules leave open; a suite that demands it is wrong (accepted by / fails on correct versions):
+  revert=string        64 / 128
+  revert=custom        64 / 128
+  revert=bare          64 / 128
+  events=True          96 / 96
+  empty_ok=True        96 / 96
+  empty_ok=False       96 / 96
+  seller_bids=True     96 / 96
+  seller_bids=False    96 / 96
+  clears=True          96 / 96
+  clears=False         96 / 96
+60 small random changes compile, the private answer catches 36; the others are never used
