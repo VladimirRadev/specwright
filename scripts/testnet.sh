@@ -11,7 +11,7 @@ WALLET=bt2026
 WALLET_PATH=$HOME/.config/hackathons/bittensor/wallets
 SW=${SW_HOME:-$HOME/.cache/specwright-testnet}
 PY=${SW_PYTHON:-$HOME/.venvs/bittensor/bin/python}
-export PATH="$HOME/.foundry/bin:$HOME/.local/bin:$(dirname "$PY"):/usr/local/bin:/usr/bin:/bin"
+export PATH="$HOME/.foundry/bin:$HOME/.local/bin:$(dirname "$PY"):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" # /opt/homebrew/bin: gh on macOS
 unset PYTHONPATH
 G=gist:VladimirRadev
 
@@ -30,7 +30,9 @@ NEURONS=(
 )
 
 # a pid file left over from before a reboot may name an unrelated process, so the command line is checked too
-running() { [ -f "$SW/$1.pid" ] && grep -qa "neuron.py" "/proc/$(cat "$SW/$1.pid")/cmdline" 2>/dev/null; }
+running() { [ -f "$SW/$1.pid" ] && ps -p "$(cat "$SW/$1.pid")" -o command= 2>/dev/null | grep -q "neuron.py"; }
+# setsid exists on Linux only; on macOS nohup alone detaches enough (the parent shell exits, launchd adopts the child)
+SETSID=$(command -v setsid || true)
 
 start() {
   mkdir -p "$SW/logs" && chmod 700 "$SW"
@@ -38,7 +40,7 @@ start() {
     name=${n%%|*}
     if running "$name"; then echo "$name: already running (pid $(cat "$SW/$name.pid"))"; continue; fi
     # shellcheck disable=SC2086  # the argument string is split on purpose
-    setsid nohup "$PY" "$REPO/scripts/neuron.py" ${n#*|} --network test --netuid $NETUID --wallet $WALLET \
+    $SETSID nohup "$PY" "$REPO/scripts/neuron.py" ${n#*|} --network test --netuid $NETUID --wallet $WALLET \
       --wallet-path "$WALLET_PATH" >> "$SW/logs/$name.log" 2>&1 < /dev/null &
     echo $! > "$SW/$name.pid"
     echo "$name: started (pid $!)"

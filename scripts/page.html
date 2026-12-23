@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Specwright: $headline</title>
+<meta name="description" content="$headline Read from the public chain, not from us.">
+<link rel="icon" href="$logo">
+<style>
+:root { color-scheme: light dark;
+  --plane: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #5c5c5c; --grid: #e7e7e7; --axis: #c2c2c2;
+  --fair: #257de0; --cheat: #f47230; --bad: #b3261e; --gap: #e4e4e4; --link: #1757ac; }
+@media (prefers-color-scheme: dark) { :root {
+  --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #a6a6a6; --grid: #303030; --axis: #474747;
+  --fair: #338ced; --cheat: #e76624; --bad: #ff9a90; --gap: #333; --link: #84b9f3; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--plane); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+a { color: var(--link); }
+header { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+header img { width: 36px; height: 36px; border-radius: 8px; }
+header a { margin-left: auto; font-weight: 400; font-size: 15px; }
+h1 { font-size: clamp(30px, 5.2vw, 54px); line-height: 1.1; letter-spacing: -0.02em; margin: 40px 0 18px; max-width: 18em; text-wrap: balance; }
+h2 { font-size: 21px; margin: 44px 0 10px; }
+p { margin: 0 0 12px; max-width: 68ch; }
+.lead { font-size: 18px; }
+.state { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 20px 0 0; padding: 0; list-style: none; }
+.state b { font-weight: 600; }
+.quiet { color: var(--ink-2); }
+.alarm { color: var(--bad); font-weight: 600; }
+.card { background: var(--surface); border: 1px solid var(--grid); border-radius: 12px; padding: 18px 20px; }
+#chart { position: relative; margin-top: 28px; cursor: pointer; }
+#chart:focus-visible, button:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--fair); outline-offset: 3px; }
+.row { display: grid; grid-template-columns: 250px minmax(0, 1fr) 96px; gap: 16px; align-items: stretch; }
+.row + .row .who, .row + .row .sum { border-top: 1px solid var(--grid); }
+.who, .sum { padding: 10px 0; }
+.who b { display: block; }
+.who span { display: block; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
+.sum { text-align: right; font-size: 13px; color: var(--ink-2); line-height: 1.3; }
+.sum b { display: block; font-size: 26px; line-height: 1.15; color: var(--ink); font-variant-numeric: tabular-nums; }
+.plot { position: relative; }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.plot path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.plot line { stroke: var(--grid); vector-effect: non-scaling-stroke; }
+.gap { fill: var(--gap); }
+.axis .plot { height: 22px; font-size: 12px; color: var(--ink-2); }
+.axis .plot span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.axis .plot .day { transform: none; }
+.cross { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--ink-2); pointer-events: none; }
+#tip { position: absolute; z-index: 2; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 13px; pointer-events: none; box-shadow: 0 4px 16px #0003; min-width: 190px; }
+#tip div { display: flex; justify-content: space-between; gap: 16px; }
+.key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.pick h2 { margin: 0; }
+.pick button, .pick input { font: inherit; color: inherit; background: var(--plane); border: 1px solid var(--axis); border-radius: 8px; height: 36px; min-width: 40px; }
+.pick input { width: 84px; padding: 0 8px; }
+.pick button { cursor: pointer; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; padding: 8px 12px 8px 0; border-top: 1px solid var(--grid); vertical-align: top; }
+th { font-weight: 600; }
+thead th { border-top: 0; color: var(--ink-2); font-size: 13px; }
+.keep td:not(:last-child) { white-space: nowrap; padding-right: 24px; }
+#proof code { color: var(--ink-2); margin-left: 8px; }
+#rounds { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+pre { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font-size: 13.5px; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.93em; }
+summary { cursor: pointer; font-weight: 600; }
+li { max-width: 72ch; }
+@media (max-width: 760px) {
+  .row { grid-template-columns: minmax(0, 1fr) 84px; gap: 0 12px; }
+  .row .plot { grid-column: 1 / -1; grid-row: 2; height: 52px; }
+  .axis .who, .axis .sum { display: none; }
+  .axis .plot { grid-row: 1; height: 22px; }
+  .row + .row .sum { border-top: 1px solid var(--grid); }
+}
+</style>
+</head>
+<body>
+<main>
+<header><img src="$logo" alt=""><span>Specwright</span><a href="https://github.com/VladimirRadev/specwright">Source code</a></header>
+<h1>$headline</h1>
+<p class="lead">In every round the participants get the description of a small program and write tests for it. Hidden behind it are
+broken versions of the program. Whoever catches the broken ones, without blaming a correct one, earns points. One
+participant plays fair. Four cheat on purpose, each in its own way.</p>
+<p class="quiet">All five are ours: the cheaters are there to test our rules.</p>
+<ul class="state">
+<li><b>Last round:</b> number $last_round, closed $last_closed UTC <span class="quiet" data-ago="$last_time"></span></li>
+<li id="now">$now</li>
+<li id="fresh"><b>Data read:</b> $read UTC <span class="quiet" data-ago="$read_time"></span></li>
+</ul>
+
+<div class="card" id="chart" tabindex="0" role="group" aria-label="Points per round for each participant. Arrow keys choose a round; the details stand below.">
+$axis
+$rows
+</div>
+<p class="quiet" style="margin-top:10px">Each line shows the points of one participant in every round since $first_day. Grey: no round was running.
+Click anywhere on a line to see the evidence for that round.</p>
+
+<section class="card" id="evidence" style="margin-top:28px">
+<div class="pick"><h2>Round</h2><button type="button" id="prev" aria-label="Previous round">&larr;</button>
+<input id="number" type="number" min="1" max="$last_round" value="$last_round" aria-label="Round number"><button type="button" id="next" aria-label="Next round">&rarr;</button>
+<span class="quiet" id="when"></span></div>
+<div class="scroll"><table aria-live="polite"><thead><tr><th>Participant</th><th>Points</th><th>Why</th><th>Proof 1: the public chain</th><th>Proof 2: the published file</th></tr></thead><tbody id="proof"></tbody></table></div>
+<p class="quiet" id="task" style="margin-top:12px"></p>
+<noscript><p>Without JavaScript this box stays empty. The table at the end of the page holds every round.</p></noscript>
+</section>
+
+<h2>When nothing ran</h2>
+<p>$gap_text</p>
+<div class="scroll"><table><thead><tr><th>From (UTC)</th><th>To (UTC)</th><th>Pause</th><th>What happened</th></tr></thead><tbody>
+$gaps
+</tbody></table></div>
+
+<h2>Where the numbers come from</h2>
+<ul>
+<li>A timer on GitHub reads the public Bittensor test chain (subnet $netuid) about twice an hour and builds this page. Our own computer publishes the participants' answers, but no result on this page comes from it.</li>
+<li>Before the deadline of a round every participant writes a fingerprint on the chain: the SHA-256 of its key, the round number, a random number and its answer. The answer and the random number are published after the deadline. A changed answer would no longer match its fingerprint; the command below checks that.</li>
+<li>GitHub then judges every answer again with the <a href="https://github.com/VladimirRadev/specwright/blob/main/specwright/validator.py">published judging code</a>. The points here are that second result. $recorded</li>
+<li>The chain keeps its own account. $paid</li>
+</ul>
+
+<h2>Check it yourself</h2>
+<p>One command, no key, no account. It needs Linux or macOS, Python 3.12, and Foundry 1.10.0 with solc 0.8.28. The <a href="https://github.com/VladimirRadev/specwright#check-it-yourself">README</a> says how to get them.</p>
+<pre>git clone https://github.com/VladimirRadev/specwright &amp;&amp; cd specwright
+pip install bittensor==11.3.7
+python scripts/check_rounds.py --last 5     # leave out --last 5 to check every round, about 11 seconds each</pre>
+
+<h2>What this does not prove</h2>
+<ul>
+<li>These are our own four cheaters. Nobody from outside has attacked the subnet yet.</li>
+<li>The fair one is a simple program of ours, not a strong competitor. The answer that anyone can download would earn $public points a round next to it, and only what lies above that is paid.</li>
+<li>It is a test network: its coins are worth nothing. Because one owner holds the subnet and all participants, the chain destroys the fair one's pay too instead of handing it over.</li>
+<li>The file host always shows the newest version of a file. The fingerprint on the chain is what fixes its content.</li>
+<li>There is one kind of program so far: a token contract.</li>
+</ul>
+
+<details style="margin-top:36px"><summary>Every round as a table</summary>
+<div class="scroll" style="margin-top:12px">$table</div></details>
+</main>
+<script type="application/json" id="data">$data</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent), R = D.rounds, byId = id => document.getElementById(id);
+const el = (tag, text, attrs = {}) => { const e = document.createElement(tag); e.textContent = text; Object.assign(e, attrs); return e; };
+const when = t => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+const link = (text, href) => el('a', text, { href, target: '_blank', rel: 'noopener' });
+
+function ages() {
+  const now = Date.now() / 1000, words = s => s < 5400 ? Math.max(0, Math.round(s / 60)) + ' minutes' : s < 172800 ? Math.round(s / 3600) + ' hours' : Math.round(s / 86400) + ' days';
+  document.querySelectorAll('[data-ago]').forEach(e => { e.textContent = '(' + words(now - e.dataset.ago) + ' ago)'; });
+  if (now - D.read > 10800) {
+    byId('fresh').className = 'alarm';
+    byId('now').textContent = 'This page has not been renewed for ' + words(now - D.read) + '. What happened since then is not shown.';
+  }
+}
+
+let at = R.length - 1;
+function show(i) {
+  at = Math.min(R.length - 1, Math.max(0, i));
+  const r = R[at], body = byId('proof');
+  byId('number').value = r.n;
+  byId('when').textContent = 'open from ' + when(r.o) + ' to ' + when(r.c) + (r.x ? '. Thrown out: ' + r.x : '');
+  body.replaceChildren(...D.who.map((w, k) => {
+    const e = r.e[k], tr = el('tr', ''), name = el('th', w, { scope: 'row' }), proof = el('td', ''), file = el('td', '');
+    if (e && e.b) proof.append(link('block ' + e.b.toLocaleString('en'), D.explorer + e.b), el('code', e.f.slice(0, 8)));
+    if (e && e.u) file.append(link('answer of round ' + r.n, e.u));
+    tr.append(name, el('td', e ? e.s.toFixed(3) : '-'), el('td', e ? e.t : r.x ? 'round thrown out' : 'did not take part'), proof, file);
+    return tr;
+  }));
+  const task = byId('task');
+  task.replaceChildren('The task of this round: ', link('block ' + r.b.toLocaleString('en'), D.explorer + r.b), ', ', link('description', r.u + '-challenge.json'), ', ', link('hidden versions', r.u + '-hidden.tle'), (r.x ? '' : ' (locked until the deadline)') + '. In the block, open a line named commitments.setCommitment: it holds the fingerprint shown here and the address of the file.');
+  mark(r);
+}
+
+const chart = byId('chart'), plot = chart.querySelector('.row:not(.axis) .plot'), cross = el('div', '', { className: 'cross' }), tip = el('div', '', { id: 'tip', hidden: true });
+chart.append(cross, tip);
+const x = r => plot.offsetLeft + (r.c - D.from) / (D.to - D.from) * plot.offsetWidth;
+function mark(r) { cross.style.left = x(r) + 'px'; }
+function nearest(ev) {
+  const t = D.from + (ev.clientX - plot.getBoundingClientRect().left) / plot.offsetWidth * (D.to - D.from);
+  return R.reduce((best, r, i) => Math.abs(r.c - t) < Math.abs(R[best].c - t) ? i : best, 0);
+}
+chart.addEventListener('pointermove', ev => {
+  const r = R[nearest(ev)];
+  mark(r);
+  tip.replaceChildren(el('b', 'Round ' + r.n), el('div', when(r.c)), ...D.who.map((w, k) => {
+    const d = el('div', ''), label = el('span', w), key = el('i', '', { className: 'key' });
+    key.style.background = k ? 'var(--cheat)' : 'var(--fair)'; label.prepend(key);
+    d.append(label, el('b', r.e[k] ? r.e[k].s.toFixed(3) : '-')); return d; }));
+  tip.hidden = false;
+  const left = x(r) + 14;
+  tip.style.left = Math.max(0, left + tip.offsetWidth > chart.offsetWidth ? left - tip.offsetWidth - 28 : left) + 'px';
+  tip.style.top = Math.max(0, Math.min(ev.clientY - chart.getBoundingClientRect().top + 14, chart.offsetHeight - tip.offsetHeight)) + 'px';
+});
+chart.addEventListener('pointerleave', () => { tip.hidden = true; mark(R[at]); });
+chart.addEventListener('click', ev => show(nearest(ev)));
+chart.addEventListener('keydown', ev => { const d = { ArrowLeft: -1, ArrowRight: 1 }[ev.key]; if (d) { ev.preventDefault(); show(at + d); } });
+byId('prev').addEventListener('click', () => show(at - 1));
+byId('next').addEventListener('click', () => show(at + 1));
+byId('number').addEventListener('change', ev => { const i = R.findIndex(r => r.n == ev.target.value); show(i < 0 ? at : i); });
+addEventListener('resize', () => mark(R[at]));
+show(at); ages(); setInterval(ages, 30000);
+</script>
+</body>
+</html>

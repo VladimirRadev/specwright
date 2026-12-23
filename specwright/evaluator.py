@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -21,6 +22,23 @@ GAS_LIMIT = 30_000_000         # per test call (forge's default is about 9e18)
 MEMORY_LIMIT = 33_554_432      # EVM memory per call, bytes
 FORGE_THREADS = 1
 PRLIMIT = ["prlimit", "--cpu=120", "--as=8589934592", "--fsize=268435456", "--nofile=1024", "--core=0", "--"]
+
+# macOS has neither unshare nor prlimit. Network: sandbox-exec with the profile below. Limits: the same values
+# as PRLIMIT, set with setrlimit by a small Python wrapper that then execs forge (a wrapper, not preexec_fn,
+# because preexec_fn is unsafe in a process with threads, and the whole sandbox stays visible in the command).
+# macOS does NOT enforce the 8 GB address-space limit (--as): every macOS process starts with about 460 GB of
+# address space reserved for the shared system libraries, so setrlimit(RLIMIT_AS) refuses any value below that
+# and no rlimit can cap memory. There, memory is bounded only by forge's memory_limit per call, gas_limit,
+# --threads 1 and the timeouts. CPU time, file size, open files and core dumps are enforced as on Linux.
+# PRLIMIT sets no process-count limit, so neither does macOS.
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+DARWIN_UNENFORCED = {"as"}
+DARWIN_RLIMITS = {name: int(value) for name, value in (a[2:].split("=") for a in PRLIMIT[1:-1])
+                  if name not in DARWIN_UNENFORCED}
+# Writes allowed besides the run's work folder. By experiment forge 1.10 and solc 0.8.28 write nothing outside
+# it (HOME is the work folder): no private temp folder is needed. The only denied write is dyld's harmless
+# /dev/dtracehelper registration at process start. /dev/null and the terminal stay writable to be safe.
+DARWIN_WRITABLE = ('(literal "/dev/null")', '(regex #"^/dev/tty")')
 
 ALLOWED_CHEATS = {"prank", "startPrank", "stopPrank", "expectRevert", "expectEmit", "assume", "warp", "roll", "label"}
 # Syntax-tree node types a suite may contain. Everything else (inline assembly, call options such as
@@ -114,8 +132,16 @@ def _check_node(node: dict, kind: str, parents: list[dict]) -> str | None:
     return None
 
 
-def sandbox_prefix() -> list[str]:
-    """A user + network namespace (no root needed). Refuses to run untrusted suites without one."""
+def sandbox_prefix(workdir: str | os.PathLike = "") -> list[str]:
+    """Linux: a user + network namespace (no root needed); `workdir` is not used. macOS: sandbox-exec with no
+    network and no file writes outside `workdir`, the run's own work folder. Refuses to run untrusted suites
+    without the sandbox tool."""
+    if sys.platform == "darwin":
+        if not shutil.which(SANDBOX_EXEC):
+            raise RuntimeError(f"{SANDBOX_EXEC} not found: refusing to run untrusted suites without a sandbox")
+        if not sys.executable:
+            raise RuntimeError("no Python interpreter for setrlimit: refusing to run untrusted suites without limits")
+        return [SANDBOX_EXEC, "-p", darwin_profile(workdir)]
     if not shutil.which("unshare"):
         raise RuntimeError("unshare not found: refusing to run untrusted suites without a network namespace")
     if not shutil.which("prlimit"):
@@ -123,8 +149,33 @@ def sandbox_prefix() -> list[str]:
     return ["unshare", "--user", "--map-root-user", "--net"]
 
 
+def darwin_profile(workdir: str | os.PathLike) -> str:
+    """sandbox-exec profile: everything else as usual, but no network at all (loopback and Unix sockets too)
+    and file writes only inside the work folder. The sandbox matches resolved paths (/var -> /private/var)."""
+    real = os.path.realpath(workdir) if workdir else ""
+    if not real.startswith("/") or real == "/" or any(c in real for c in '"\\\n'):
+        raise ValueError(f"the macOS sandbox needs the run's work folder as a plain absolute path, got {workdir!r}")
+    return ("(version 1)\n(allow default)\n(deny network*)\n(deny file-write*)\n"
+            f'(allow file-write* (subpath "{real}") {" ".join(DARWIN_WRITABLE)})\n')
+
+
+def rlimit_wrapper(limits: dict[str, int]) -> list[str]:
+    """A command prefix that sets each limit (prlimit names) as soft and hard limit, then execs the rest."""
+    code = ("import os, resource, sys\n"
+            f"for name, value in {sorted(limits.items())!r}:\n"
+            "    resource.setrlimit(getattr(resource, 'RLIMIT_' + name.upper()), (value, value))\n"
+            "os.execvp(sys.argv[1], sys.argv[1:])\n")
+    return [sys.executable, "-I", "-c", code]
+
+
+def limits_prefix() -> list[str]:
+    """Resource limits for the command that follows: prlimit on Linux, the setrlimit wrapper on macOS."""
+    return rlimit_wrapper(DARWIN_RLIMITS) if sys.platform == "darwin" else PRLIMIT
+
+
 def solc_path() -> str:
-    candidates = [os.environ.get("SW_SOLC", ""), "~/.local/share/svm/0.8.28/solc-0.8.28", "~/.svm/0.8.28/solc-0.8.28"]
+    candidates = [os.environ.get("SW_SOLC", ""), "~/.local/share/svm/0.8.28/solc-0.8.28", "~/.svm/0.8.28/solc-0.8.28",
+                  "~/Library/Application Support/svm/0.8.28/solc-0.8.28"]  # where forge's svm installs on macOS
     for c in candidates:
         if c and Path(c).expanduser().is_file():
             return str(Path(c).expanduser())
@@ -136,6 +187,7 @@ class SuiteRun:
     error: str | None = None                     # rejection, compile failure or timeout; None if it ran
     passed: dict[str, bool] = field(default_factory=dict)  # variant id -> every test passed
     false_alarm: bool = False                    # failed on a correct reference (the run stopped there)
+    timed_out: bool = False                      # a run hit its time limit or was never started for lack of time
 
 
 class Workspace:
@@ -143,12 +195,16 @@ class Workspace:
     `refs` (correct references) run first; a suite that fails on one is not run further."""
 
     def __init__(self, base_sol: str, variants: dict[str, str], refs: Iterable[str] = ()):
-        self.prefix = sandbox_prefix()
-        forge = shutil.which("forge")
-        if not forge:
-            raise RuntimeError("forge not found")
+        self.dir = Path(tempfile.mkdtemp(prefix="specwright-"))  # first: the macOS sandbox profile names it
+        try:
+            self.prefix = sandbox_prefix(self.dir)
+            forge = shutil.which("forge")
+            if not forge:
+                raise RuntimeError("forge not found")
+        except Exception:
+            self.dir.rmdir()  # still empty
+            raise
         self.path = f"{Path(forge).parent}:/usr/bin:/bin"
-        self.dir = Path(tempfile.mkdtemp(prefix="specwright-"))
         (self.dir / "src").mkdir()
         (self.dir / "test").mkdir()
         (self.dir / "foundry.toml").write_text(
@@ -169,7 +225,7 @@ class Workspace:
 
     def command(self, args: list[str]) -> list[str]:
         extra = ["--threads", str(FORGE_THREADS)] if args[0] == "test" else []
-        return self.prefix + PRLIMIT + ["forge", *args, *extra]
+        return self.prefix + limits_prefix() + ["forge", *args, *extra]
 
     def _forge(self, args, variant="", timeout=PER_RUN_SECONDS):
         return subprocess.run(self.command(args), cwd=self.dir, capture_output=True, text=True,
@@ -188,7 +244,7 @@ class Workspace:
             try:
                 build = self._forge(["build", "--quiet"], timeout=BUILD_SECONDS)
             except subprocess.TimeoutExpired:
-                return SuiteRun(error="build timed out")
+                return SuiteRun(error="build timed out", timed_out=True)
             if build.returncode != 0:
                 return SuiteRun(error="does not compile")
             try:
@@ -201,8 +257,11 @@ class Workspace:
             for vid in self.ids:
                 left = deadline - time.monotonic()
                 if left <= 0:
+                    run.timed_out = True
                     break  # budget spent: unrun references count as failed, unrun mutants as not caught
-                run.passed[vid] = self._passes(vid, min(PER_RUN_SECONDS, left))
+                passed = self._passes(vid, min(PER_RUN_SECONDS, left))
+                run.timed_out |= passed is None
+                run.passed[vid] = bool(passed)
                 if not run.passed[vid] and vid in self.refs:
                     run.false_alarm = True
                     break
@@ -211,11 +270,11 @@ class Workspace:
             path.unlink(missing_ok=True)
             shutil.rmtree(self.dir / "out" / "Suite.t.sol", ignore_errors=True)
 
-    def _passes(self, vid: str, timeout: float) -> bool:
+    def _passes(self, vid: str, timeout: float) -> bool | None:
         try:
             res = self._forge(["test", "--match-contract", "^Suite$", "--json"], variant=vid, timeout=timeout)
         except subprocess.TimeoutExpired:
-            return False  # a timeout counts as a failing run
+            return None  # a timeout counts as a failing run
         try:
             results = [r for suite in json.loads(res.stdout).values() for r in suite["test_results"].values()]
         except (json.JSONDecodeError, KeyError, AttributeError):
