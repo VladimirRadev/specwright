@@ -36,6 +36,7 @@ def test_generated_config_limits_gas_and_threads(ws):
     toml = (ws.dir / "foundry.toml").read_text()
     assert f"gas_limit = {evaluator.GAS_LIMIT}" in toml and evaluator.GAS_LIMIT <= 100_000_000
     assert "ffi = false" in toml and "offline = true" in toml
+    assert "shrink_run_limit = 0" in toml  # looking for the smallest failing input took up to 18 s of the 30 s of a run
     cmd = ws.command(["test"])
     if sys.platform == "darwin":
         assert cmd[:2] == ["/usr/bin/sandbox-exec", "-p"] and "(deny network*)" in cmd[2]
@@ -190,3 +191,14 @@ def test_setrlimit_wrapper_enforces_each_limit(tmp_path, limit, code, failure):
     quick = code.replace("< 20", "< 2")
     unlimited = _run(evaluator.rlimit_wrapper({}) + [sys.executable, "-I", "-c", quick, str(tmp_path / "ok")])
     assert unlimited.returncode == 0, unlimited
+
+
+def test_a_failing_input_of_one_suite_is_not_tried_on_the_next(ws):
+    """forge keeps the inputs that broke a test and tries them first on the next test of the same name. Then a verdict
+    would depend on who was judged before."""
+    def suite(condition):
+        return H + f"function test_f(uint256 x) public {{ assert({condition}); t.approve(BOB, x); }}\n}}\n"
+    rare = suite("keccak256(abi.encode(x)) != 0x42fe2c6839609ffb230e0fccfa1a19826c7f011657eabe33f62bc4ae927b8df8")  # wrong for x = 987654321 only
+    alone = ws.run_suite(rare)
+    assert ws.run_suite(suite("x < 987654321")).false_alarm  # forge reduces the number that breaks this one to 987654321
+    assert ws.run_suite(rare).passed == alone.passed and not alone.false_alarm
