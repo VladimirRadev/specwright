@@ -80,6 +80,22 @@ def test_a_silent_server_stops_the_replay_and_a_missing_file_does_not(net, monke
             replay.fetch("https://gist.githubusercontent.com/a")
 
 
+def test_a_later_run_continues_and_repeats_no_round(net, monkeypatch, tmp_path):  # noqa: F811
+    fetch = protocol.fetch
+    monkeypatch.setattr(protocol, "fetch", lambda url, **_: fetch(url, file_root=net.www))
+    monkeypatch.setattr("specwright.chain.Chain", lambda *_: net.ch)
+    out = tmp_path / "live"
+    play(net, rounds=1)
+    assert [r["round"] for r in check_rounds.replay(out, None)["rounds"]] == [1]
+    play(net, rounds=1)
+    for _ in range(2):
+        assert [r["round"] for r in check_rounds.replay(out, None)["rounds"]] == [1, 2]
+    assert json.loads((out / "state.json").read_text())["last_round"] == 2
+    kept = json.loads((out / "data.json").read_text())
+    (out / "data.json").write_text(json.dumps({**kept, "rounds": kept["rounds"][:1]}))  # stopped between the two files
+    assert [r["round"] for r in check_rounds.replay(out, None)["rounds"]] == [1, 2]
+
+
 def test_a_round_that_was_cut_off_is_judged_again_and_marked(net, monkeypatch):  # noqa: F811
     play(net, rounds=1)
     passes, calls = evaluator.Workspace._passes, []

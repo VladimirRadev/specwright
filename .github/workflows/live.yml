@@ -36,7 +36,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/solc/src" && echo 'contract A {}' > "$RUNNER_TEMP/solc/src/A.sol"
           forge build --root "$RUNNER_TEMP/solc" --use 0.8.28
       - name: Name the judging code, so that a change of it judges every round again
-        run: echo "CODE=${{ hashFiles('specwright/**/*.py', 'specwright/**/*.sol') }}" >> "$GITHUB_ENV"
+        run: echo "CODE=${{ hashFiles('specwright/**/*.py', 'specwright/**/*.sol', 'scripts/check_rounds.py') }}" >> "$GITHUB_ENV"
       - name: Allow the evaluator's sandbox (user namespaces are off by default on Ubuntu 24.04)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Tests

@@ -145,9 +145,13 @@ def replay(out: Path | None, last: int | None, network: str = "test", netuid: in
     from specwright.validator import ValidatorState
     data, state = {"rounds": []}, ValidatorState.new()
     if out and (out / "data.json").exists():
-        data, state = json.loads((out / "data.json").read_text()), ValidatorState.load(out / "state.json")
+        kept, memory = json.loads((out / "data.json").read_text()), ValidatorState.load(out / "state.json")
+        if kept["rounds"] and kept["rounds"][-1]["round"] == memory.last_round:
+            data, state = kept, memory
+        else:  # stopped between writing the two files
+            print("the kept files do not belong together: starting from round 1", file=sys.stderr)
     chain = Chain(network, netuid)
-    replayer = Replay(chain, state)
+    replayer = Replay(chain, state)  # its state is replaced after every round: always use replayer.state below
     found = rounds_on_chain(chain, after=state.last_round, limit=last and last + 1)  # + 1: the running round
     head = chain.block
     done = [(opened, i) for opened, i in found if i.reveal_end < head]
@@ -169,7 +173,7 @@ def replay(out: Path | None, last: int | None, network: str = "test", netuid: in
                 replayer.live = Chain(network, netuid)
         print("  ".join(table({"rounds": data["rounds"][-1:]})[1][0]), flush=True)
         if out:
-            save(out, data, state)
+            save(out, data, replayer.state)
     running = [(opened, i) for opened, i in found if i.reveal_end >= head]
     data |= {"netuid": netuid, "head_block": head, "head_time": int(chain.timestamp(head)), "running": None}
     if running:
@@ -177,7 +181,7 @@ def replay(out: Path | None, last: int | None, network: str = "test", netuid: in
         data["running"] = {"round": info.round, "opened_time": int(chain.timestamp(opened)), "opened_block": opened,
                            "closes_time": int(chain.timestamp(head) + 12 * (info.reveal_end - head))}
     if out:
-        save(out, data, state)
+        save(out, data, replayer.state)
     return data
 
 
