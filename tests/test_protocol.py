@@ -56,6 +56,18 @@ def test_fetch_allows_listed_https_hosts_and_files_under_the_root_only(tmp_path)
         protocol.fetch(f"file://{root}/ok.json")  # file URLs need an explicit root
 
 
+@pytest.mark.parametrize("url", ["https://gist.githubusercontent.com:x/a", "https://[/a", "https://gist.githubusercontent.com/a b",
+                                 "https://gist.githubusercontent.com/\u00e4"])
+def test_a_senseless_url_is_a_fetch_error_and_cannot_stop_a_validator(url):
+    with pytest.raises(protocol.FetchError, match="URL not allowed"):
+        protocol.fetch(url, timeout=1)
+
+
+@pytest.mark.parametrize("doc", [b"[" * 200_000, b"\xff", json.dumps({"version": 1, "round": 3, "hotkey": "h", "salt": "00", "suite": "\ud800"}).encode()])
+def test_a_senseless_reveal_is_no_reveal_and_cannot_stop_a_validator(doc):
+    assert protocol.read_reveal(doc, "h", 3) is None
+
+
 def test_validator_state_persists_and_drops_deregistered_hotkeys(tmp_path):
     s = ValidatorState.new()
     s.averages = {"a": 0.5, "gone": 0.3}

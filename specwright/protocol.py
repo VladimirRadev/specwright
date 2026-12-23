@@ -10,6 +10,7 @@ Reveal document:   JSON {"version": 1, "round", "hotkey", "salt", "suite"} publi
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import subprocess
 import urllib.error
@@ -87,8 +88,9 @@ def read_reveal(doc: bytes, hotkey: str, round_no: int) -> tuple[str, str] | Non
         d = json.loads(doc)
         if d.get("version") == 1 and d.get("hotkey") == hotkey and d.get("round") == round_no \
                 and isinstance(d.get("salt"), str) and isinstance(d.get("suite"), str):
+            (d["salt"] + d["suite"]).encode()  # a lone surrogate cannot be hashed or written to a file
             return d["salt"], d["suite"]
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         pass
     return None
 
@@ -124,7 +126,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def fetch(url: str, *, file_root: str | Path | None = None, allowed_hosts=ALLOWED_HOSTS,
           max_bytes: int = MAX_FETCH_BYTES, timeout: float = 10) -> bytes:
     """https from allow-listed hosts (no redirects), or file:// strictly inside `file_root` (local runs)."""
-    u = urllib.parse.urlsplit(url)
+    try:
+        u = urllib.parse.urlsplit(url)
+        port = u.port
+    except ValueError as e:
+        raise FetchError(f"URL not allowed: {e}") from None
     if u.scheme == "file":
         if file_root is None:
             raise FetchError("file URLs need an explicit file_root")
@@ -133,12 +139,14 @@ def fetch(url: str, *, file_root: str | Path | None = None, allowed_hosts=ALLOWE
         if not path.is_relative_to(root) or not path.is_file():
             raise FetchError(f"file outside the allowed root: {url}")
         data = path.read_bytes()
-    elif u.scheme == "https" and u.hostname in allowed_hosts and u.port in (None, 443):
+    elif u.scheme == "https" and u.hostname in allowed_hosts and port in (None, 443):
         opener = urllib.request.build_opener(_NoRedirect)
         try:
             with opener.open(url, timeout=timeout) as resp:
                 data = resp.read(max_bytes + 1)
-        except (urllib.error.URLError, OSError) as e:
+        except (http.client.InvalidURL, ValueError) as e:
+            raise FetchError(f"URL not allowed: {e}") from None
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
             raise FetchError(f"fetch failed: {e}") from None
     else:
         raise FetchError(f"URL not allowed: {url}")
