@@ -31,4 +31,5 @@ class Family:
 FAMILIES = {f.name: f for f in (
     Family("erc20", "token", "Token", shared_harness=False),
     Family("lending", "lending pool", "Pool"),
+    Family("vesting", "pay plan", "Plan"),
 )}
