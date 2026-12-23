@@ -67,11 +67,14 @@ def seed_history(history: dict) -> None:
 def exclusions(entries: list[Entry], history: dict, round_no: int) -> dict[str, str]:
     """Replays: a suite that matches (Jaccard >= 0.9) a public suite or a suite another hotkey published in an
     earlier round, or that contains >= 90% of such a miner's suite (padding). Building on a public suite is
-    allowed; matching it is not. `history` maps fingerprint -> (publisher, round, suite)."""
+    allowed; matching it is not. A suite the hotkey published itself is compared only with those of the same or an
+    earlier round: a later look-alike cannot take its points. `history` maps fingerprint -> (publisher, round, suite)."""
     out = {}
     for e in entries:
+        mine = history.get(fingerprint(e.suite))
+        first = mine[1] if mine and mine[0] == e.hotkey else round_no
         for publisher, rnd, src in history.values():
-            if publisher == e.hotkey or rnd >= round_no:
+            if publisher == e.hotkey or rnd >= round_no or rnd > first:
                 continue
             if similarity(src, e.suite) >= NEAR_DUPLICATE or (publisher not in PUBLIC and containment(src, e.suite) >= NEAR_DUPLICATE):
                 out[e.hotkey] = f"replay of {publisher} from round {rnd}"

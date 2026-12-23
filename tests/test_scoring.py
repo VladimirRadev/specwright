@@ -78,3 +78,14 @@ def test_reusing_your_own_earlier_suite_is_allowed():
     history = {}
     scoring.remember(history, [scoring.Entry("honest", 10, SUITE)], 1)
     assert scoring.exclusions([scoring.Entry("honest", 60, SUITE)], history, 2) == {}
+
+
+def test_a_later_look_alike_does_not_turn_an_earlier_suite_into_a_replay():
+    """Otherwise anybody could publish a part of the honest miner's suite and take its points away for good."""
+    history = {}
+    scoring.remember(history, [scoring.Entry("honest", 10, SUITE)], 1)
+    part = SUITE.replace("    function test_b() public { vm.expectRevert(); vm.prank(ALICE); t.transfer(BOB, 1); }\n", "")
+    scoring.remember(history, [scoring.Entry("attacker", 10, part)], 2)
+    assert scoring.exclusions([scoring.Entry("honest", 60, SUITE)], history, 3) == {}
+    late = [scoring.Entry("latecomer", 60, cosmetic_copy(SUITE))]
+    assert scoring.exclusions(late, history, 3) == {"latecomer": "replay of honest from round 1"}
