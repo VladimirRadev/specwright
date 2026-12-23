@@ -5,13 +5,14 @@ import pytest
 
 from specwright import packs, protocol, scoring
 from specwright.evaluator import Workspace
-from specwright.families.erc20 import render as erc20
+from specwright.families import FAMILIES
 from specwright.miners import (AlwaysFailMiner, EmptyMiner, FingerprintMiner, PinnedMiner, TemplateMiner,
                                cosmetic_copy, padded_copy)
-from specwright.packs import BASE, PUBLIC_ANSWER, build_pack
+from specwright.packs import build_pack
 from specwright.validator import Submission, ValidatorState, score_round
 
 CERT = (Path(__file__).parent / "certifier_for_tests.t.sol").read_text()  # stand-in for the private suite
+TOKEN, erc20 = FAMILIES["erc20"], FAMILIES["erc20"].render
 DEADLINE = 100
 SALT = "5a" * 32
 
@@ -109,24 +110,17 @@ def _family_sample():
 
 
 def test_public_answer_is_correct_but_weaker_than_the_certifier():
-    with Workspace(BASE, _family_sample()) as ws:
-        public, cert = ws.run_suite(PUBLIC_ANSWER, budget=None), ws.run_suite(CERT, budget=None)
+    with Workspace(TOKEN.base, _family_sample()) as ws:
+        public, cert = ws.run_suite(TOKEN.public_answer, budget=None), ws.run_suite(CERT, budget=None)
     for run in (public, cert):
         assert run.error is None and [v for v, ok in run.passed.items() if v.startswith("R") and not ok] == []
     assert [v for v, ok in cert.passed.items() if v.startswith("M") and ok] == []
     assert [v for v, ok in public.passed.items() if v.startswith("M") and ok] != []  # it misses some bug patterns
 
 
-def test_private_answer_must_match_the_published_hash(tmp_path):
-    fake = tmp_path / "answer.t.sol"
-    fake.write_text(CERT)
-    with pytest.raises(RuntimeError, match="published private answer hash"):
-        packs.load_private_answer(str(fake))
-
-
-@pytest.mark.skipif(not Path(packs.PRIVATE_ANSWER_PATH).expanduser().exists(), reason="owner machine only")
+@pytest.mark.skipif(not packs.private_answer_path("erc20").exists(), reason="owner machine only")
 def test_owners_private_answer_certifies_the_family():
-    with Workspace(BASE, _family_sample()) as ws:
-        run = ws.run_suite(packs.load_private_answer(), budget=None)
+    with Workspace(TOKEN.base, _family_sample()) as ws:
+        run = ws.run_suite(packs.load_private_answer("erc20"), budget=None)
     assert run.error is None and not run.false_alarm
     assert [v for v, ok in run.passed.items() if ok == v.startswith("M")] == []

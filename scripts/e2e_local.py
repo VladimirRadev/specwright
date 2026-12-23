@@ -26,9 +26,10 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from specwright import neurons, protocol  # noqa: E402
 from specwright.chain import Chain  # noqa: E402
+from specwright.families import FAMILIES  # noqa: E402
 from specwright.miners import (AlwaysFailMiner, EmptyMiner, FingerprintMiner, PinnedMiner, TemplateMiner,  # noqa: E402
                                padded_copy)
-from specwright.packs import PUBLIC_ANSWER, load_private_answer  # noqa: E402
+from specwright.packs import load_private_answer  # noqa: E402
 
 NET = "local"
 BTCLI = str(Path(sys.executable).parent / "btcli")
@@ -119,7 +120,7 @@ class Fixed:
 
 def answer_suite() -> str:
     try:
-        return load_private_answer()
+        return load_private_answer("erc20")
     except (OSError, RuntimeError):
         log("private answer suite not found: certifying with tests/certifier_for_tests.t.sol (local runs only)")
         return (REPO / "tests" / "certifier_for_tests.t.sol").read_text()
@@ -151,7 +152,7 @@ def main(rounds: int):
     strategies = {
         "honest": honest,
         "sybil": Fixed(lambda ch: padded_copy(honest.write_suite(ch), "s")),  # same operator, second hotkey
-        "copier": Fixed(lambda ch: PUBLIC_ANSWER),
+        "copier": Fixed(lambda ch: FAMILIES[ch.family].public_answer),
         "pinned": PinnedMiner(), "always_fail": AlwaysFailMiner(), "empty": EmptyMiner(),
         "fingerprint": FingerprintMiner(),
         "replayer": Fixed(lambda ch: padded_copy(first_honest[0], "r")),  # another miner's round-1 suite
@@ -159,7 +160,7 @@ def main(rounds: int):
     miner = {n: neurons.Miner(chain, wallet[n], s, pub, RUN / "miners" / f"{n}.json", file_root=WWW)
              for n, s in strategies.items()}
     (RUN / "miners").mkdir()
-    owner = neurons.Owner(chain, owner_w, pub, WINDOW, REVEAL_WINDOW, margin=MARGIN, answer=answer_suite())
+    owner = neurons.Owner(chain, owner_w, pub, WINDOW, REVEAL_WINDOW, {"erc20": answer_suite()}, margin=MARGIN)
     validator = neurons.Validator(chain, validator_w, RUN / "validator.json", file_root=WWW,
                                   weights_interval=10 ** 9, report_dir=RUN / "reports")
 

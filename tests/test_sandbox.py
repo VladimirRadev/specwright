@@ -10,10 +10,10 @@ import pytest
 
 from specwright import evaluator
 from specwright.evaluator import Workspace
-from specwright.families.erc20 import render as erc20
-from specwright.packs import BASE
+from specwright.families import FAMILIES
 
 H = 'pragma solidity 0.8.28;\nimport "./Base.sol";\ncontract Suite is Base {\n'
+erc20 = FAMILIES["erc20"].render
 VARIANTS = {"Vref0": erc20.render("Vref0", erc20.Options()),
             "Vref1": erc20.render("Vref1", erc20.Options(revert="custom")),
             "Vmut0": erc20.render("Vmut0", erc20.Options(), "overdraw_boundary"),
@@ -22,7 +22,7 @@ VARIANTS = {"Vref0": erc20.render("Vref0", erc20.Options()),
 
 @pytest.fixture(scope="module")
 def ws():
-    with Workspace(BASE, VARIANTS, refs={"Vref0", "Vref1"}) as w:
+    with Workspace(FAMILIES["erc20"].base, VARIANTS, refs={"Vref0", "Vref1"}) as w:
         yield w
 
 

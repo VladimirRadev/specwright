@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from specwright.evaluator import Workspace  # noqa: E402
-from specwright.packs import BASE  # noqa: E402
+from specwright.families import FAMILIES  # noqa: E402
 from specwright.protocol import commitment_hash, read_reveal  # noqa: E402
 
 HOTKEY, ROUND = "5Cm2SqEZRVdFNGQqzK3PjjgoiKsF4EvFEGjGQSQjG2WcQhaW", 1
@@ -57,7 +57,7 @@ def results(ws: Workspace, version: str) -> tuple[dict[str, bool], float]:
 
 def main() -> None:
     suite = miner_suite()
-    with Workspace(BASE, versions(), refs=["Fixed"]) as ws:
+    with Workspace(FAMILIES["erc20"].base, versions(), refs=["Fixed"]) as ws:
         verdict = ws.run_suite(suite)  # what a validator does, static check included
         if verdict.error or verdict.false_alarm:
             raise SystemExit(f"the miner's answer is not valid here: {verdict.error or 'false alarm'}")

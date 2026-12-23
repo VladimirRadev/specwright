@@ -30,10 +30,10 @@ import one_line  # noqa: E402
 
 from specwright import protocol  # noqa: E402
 from specwright.evaluator import Workspace  # noqa: E402
-from specwright.families.erc20 import render as erc20  # noqa: E402
+from specwright.families import FAMILIES  # noqa: E402
 from specwright.miners import HEADER  # noqa: E402
 from specwright.mutate import mutants  # noqa: E402
-from specwright.packs import BASE, Pack  # noqa: E402
+from specwright.packs import Pack  # noqa: E402
 
 ROUND = 105
 # SHA-256 of the sealed hidden set, in the owner's commitment on the test chain (block 8,676,058), and where it lies
@@ -149,7 +149,7 @@ def judge(ws: Workspace, ids: list[str], picked: int) -> int:
 
 def workspace() -> tuple[Workspace, list[str]]:
     p = pack()
-    return Workspace(BASE, p.variants, refs=p.refs()), sorted(p.variants)
+    return Workspace(FAMILIES[p.family].base, p.variants, refs=p.refs()), sorted(p.variants)
 
 
 def compute() -> None:
@@ -177,6 +177,7 @@ def check(n: int) -> list[int]:
 
 def explain(vid: str, source: str) -> dict:
     """What the page says about a broken token: words, and the lines that differ from the correct token of the same style."""
+    erc20 = FAMILIES["erc20"].render
     for o in erc20.all_options():
         good = erc20.render(vid, o)
         for bug in erc20.BUGS:

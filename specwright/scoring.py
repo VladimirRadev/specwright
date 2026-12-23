@@ -7,6 +7,8 @@ import hashlib
 import re
 from dataclasses import dataclass
 
+from .families import FAMILIES
+
 NEAR_DUPLICATE = 0.9
 EMA_ALPHA = 0.1
 PUBLIC_TEMPLATE = "public template"
@@ -14,12 +16,13 @@ PUBLIC_ANSWER = "public answer suite"
 PUBLIC = (PUBLIC_TEMPLATE, PUBLIC_ANSWER)
 
 
-def public_suites() -> dict[str, str]:
-    """Suites anyone can submit: the public template miner's output and the public answer suite."""
+def public_suites(kind: str) -> dict[str, str]:
+    """Suites anyone can submit in a round of this kind: the public template miner's output and the public answer."""
     from .miners import TemplateMiner
-    from .packs import BASE, PUBLIC_ANSWER as answer, SPEC, Challenge
-    return {PUBLIC_TEMPLATE: TemplateMiner().write_suite(Challenge(0, "erc20", SPEC, BASE, "")),
-            PUBLIC_ANSWER: answer}
+    from .packs import Challenge
+    family = FAMILIES[kind]
+    return {PUBLIC_TEMPLATE: TemplateMiner().write_suite(Challenge(0, kind, family.spec, family.base, "")),
+            PUBLIC_ANSWER: family.public_answer}
 
 
 def _strip_comments(src: str) -> str:
@@ -55,8 +58,10 @@ class Entry:
 
 
 def seed_history(history: dict) -> None:
-    for name, src in public_suites().items():
-        history.setdefault(fingerprint(src), (name, 0, src))
+    """The public suites of every kind count as published before round 1."""
+    for kind in FAMILIES:
+        for name, src in public_suites(kind).items():
+            history.setdefault(fingerprint(src), (name, 0, src))
 
 
 def exclusions(entries: list[Entry], history: dict, round_no: int) -> dict[str, str]:

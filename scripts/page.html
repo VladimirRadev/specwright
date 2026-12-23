@@ -132,7 +132,7 @@ python scripts/check_rounds.py --last 5     # leave out --last 5 to check every 
 <li>The fair one is a simple program of ours, not a strong competitor. The answer that anyone can download would earn $public points a round next to it, and only what lies above that is paid.</li>
 <li>It is a test network: its coins are worth nothing. Because one owner holds the subnet and all participants, the chain destroys the fair one's pay too instead of handing it over.</li>
 <li>The file host always shows the newest version of a file. The fingerprint on the chain is what fixes its content.</li>
-<li>There is one kind of program so far: a token contract.</li>
+<li>$kinds</li>
 </ul>
 
 <details style="margin-top:36px"><summary>Every round as a table</summary>
@@ -168,7 +168,7 @@ function show(i) {
     return tr;
   }));
   const task = byId('task');
-  task.replaceChildren('The task of this round: ', link('block ' + r.b.toLocaleString('en'), D.explorer + r.b), ', ', link('description', r.u + '-challenge.json'), ', ', link('hidden versions', r.u + '-hidden.tle'), (r.x ? '' : ' (locked until the deadline)') + '. In the block, open a line named commitments.setCommitment: it holds the fingerprint shown here and the address of the file.');
+  task.replaceChildren('The task of this round' + (r.k ? ' (' + r.k + ')' : '') + ': ', link('block ' + r.b.toLocaleString('en'), D.explorer + r.b), ', ', link('description', r.u + '-challenge.json'), ', ', link('hidden versions', r.u + '-hidden.tle'), (r.x ? '' : ' (locked until the deadline)') + '. In the block, open a line named commitments.setCommitment: it holds the fingerprint shown here and the address of the file.');
   mark(r);
 }
 
@@ -183,7 +183,7 @@ function nearest(ev) {
 chart.addEventListener('pointermove', ev => {
   const r = R[nearest(ev)];
   mark(r);
-  tip.replaceChildren(el('b', 'Round ' + r.n), el('div', when(r.c)), ...D.who.map((w, k) => {
+  tip.replaceChildren(el('b', 'Round ' + r.n + (r.k ? ', ' + r.k : '')), el('div', when(r.c)), ...D.who.map((w, k) => {
     const d = el('div', ''), label = el('span', w), key = el('i', '', { className: 'key' });
     key.style.background = k ? 'var(--cheat)' : 'var(--fair)'; label.prepend(key);
     d.append(label, el('b', r.e[k] ? r.e[k].s.toFixed(3) : '-')); return d; }));

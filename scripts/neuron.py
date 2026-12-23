@@ -27,14 +27,15 @@ from bittensor.wallet import Wallet  # noqa: E402
 
 from specwright import neurons, protocol  # noqa: E402
 from specwright.chain import Chain  # noqa: E402
+from specwright.families import FAMILIES  # noqa: E402
 from specwright.miners import FingerprintMiner, PinnedMiner, TemplateMiner, padded_copy  # noqa: E402
-from specwright.packs import PUBLIC_ANSWER  # noqa: E402
+from specwright.packs import load_private_answer  # noqa: E402
 
 STRATEGIES = {
     "template": lambda: TemplateMiner(extended=True),
     "pinned": PinnedMiner,  # asserts the shown code's revert data: false alarm on hidden references
     "fingerprint": FingerprintMiner,  # reads code size and gas: rejected by the static check
-    "copier": lambda: SimpleNamespace(write_suite=lambda ch: PUBLIC_ANSWER),  # replay of a public suite
+    "copier": lambda: SimpleNamespace(write_suite=lambda ch: FAMILIES[ch.family].public_answer),  # replay of a public suite
     # same operator as the template miner on a second hotkey, padded so the text differs: same results
     "sybil": lambda: SimpleNamespace(
         write_suite=lambda ch: padded_copy(TemplateMiner(extended=True).write_suite(ch), "s")),
@@ -56,9 +57,11 @@ def main() -> None:
     ap.add_argument("--publish", help="owner and miner: dir:<path>=<base url> or gist:<user>/<gist id>")
     ap.add_argument("--state", help="miner and validator: state file")
     ap.add_argument("--strategy", choices=sorted(STRATEGIES), default="template", help="miner: suite writer")
+    ap.add_argument("--delay", type=int, default=0, help="miner: blocks to wait after a round opens")
     ap.add_argument("--reports", help="validator: directory for per-round score reports")
     ap.add_argument("--file-root", help="local runs: directory that file:// URLs may read from")
     ap.add_argument("--window", type=int, default=150, help="owner: blocks from a round's start to its deadline")
+    ap.add_argument("--kinds", default="erc20", help=f"owner: kinds of contract the rounds take in turn, of {','.join(FAMILIES)}")
     ap.add_argument("--reveal-window", type=int, default=50, help="owner: blocks from the deadline to scoring")
     ap.add_argument("--weights-interval", type=int, default=120, help="validator: re-set weights every N blocks")
     ap.add_argument("--poll", type=float, default=12.0, help="seconds between polls")
@@ -67,10 +70,11 @@ def main() -> None:
     wallet = Wallet(name=a.wallet, hotkey=a.hotkey, path=str(Path(a.wallet_path).expanduser()))
     chain = Chain(a.network, a.netuid)
     if a.role == "owner":
-        neuron = neurons.Owner(chain, wallet, protocol.publisher(a.publish), a.window, a.reveal_window)
+        answers = {kind: load_private_answer(kind) for kind in a.kinds.split(",")}  # a missing one must stop us here
+        neuron = neurons.Owner(chain, wallet, protocol.publisher(a.publish), a.window, a.reveal_window, answers)
     elif a.role == "miner":
         neuron = neurons.Miner(chain, wallet, STRATEGIES[a.strategy](), protocol.publisher(a.publish),
-                               Path(a.state).expanduser(), file_root=a.file_root)
+                               Path(a.state).expanduser(), file_root=a.file_root, delay=a.delay)
     else:
         neuron = neurons.Validator(chain, wallet, Path(a.state).expanduser(), file_root=a.file_root,
                                    weights_interval=a.weights_interval,

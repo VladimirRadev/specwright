@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 from specwright.evaluator import Workspace
-from specwright.packs import BASE
+from specwright.families import FAMILIES
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import one_line  # noqa: E402
@@ -19,7 +19,7 @@ def test_only_one_line_moves():
 
 def test_the_committed_answer_catches_it_and_nothing_else_fails():
     suite = one_line.miner_suite()  # raises if it does not match the fingerprint on the chain
-    with Workspace(BASE, one_line.versions(), refs=["Fixed"]) as ws:
+    with Workspace(FAMILIES["erc20"].base, one_line.versions(), refs=["Fixed"]) as ws:
         run = ws.run_suite(suite)
         assert run.error is None and run.passed == {"Fixed": True, "OneLine": False}
         (ws.dir / "test/Suite.t.sol").write_text(suite)

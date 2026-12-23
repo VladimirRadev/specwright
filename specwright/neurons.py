@@ -10,7 +10,8 @@ import secrets
 from pathlib import Path
 
 from . import protocol, scoring
-from .packs import Challenge, Pack, build_pack, load_private_answer
+from .families import FAMILIES
+from .packs import Challenge, Pack, build_pack
 from .validator import Submission, ValidatorState, score_round
 
 
@@ -37,13 +38,17 @@ def current_pack(chain) -> tuple[str, protocol.PackInfo | None]:
 
 class Owner:
     """Starts a round whenever the previous one's reveal window has ended. The round number comes from the
-    owner's own commitment on chain, so the owner needs no local state."""
+    owner's own commitment on chain, so the owner needs no local state. `answers` maps the kinds of contract the
+    rounds take in turn to the suites that certify their mutants (production: the private answers)."""
 
-    def __init__(self, chain, wallet, publisher, window: int, reveal_window: int,
-                 margin: float = protocol.TIMELOCK_MARGIN_SECONDS, answer: str | None = None, **pack_args):
+    def __init__(self, chain, wallet, publisher, window: int, reveal_window: int, answers: dict[str, str],
+                 margin: float = protocol.TIMELOCK_MARGIN_SECONDS, **pack_args):
         self.chain, self.wallet, self.publisher = chain, wallet, publisher
         self.window, self.reveal_window, self.margin = window, reveal_window, margin
-        self.answer, self.pack_args = answer, pack_args
+        self.answers, self.pack_args = answers, pack_args
+
+    def kind(self, r: int) -> str:
+        return list(self.answers)[r % len(self.answers)]
 
     def step(self) -> protocol.PackInfo | None:
         _, cur = current_pack(self.chain)
@@ -52,7 +57,8 @@ class Owner:
         return self.start_round(cur.round + 1 if cur else 1)
 
     def start_round(self, r: int) -> protocol.PackInfo:
-        pack = build_pack(r, seed=secrets.randbits(64), answer=self.answer or load_private_answer(), **self.pack_args)
+        kind = self.kind(r)
+        pack = build_pack(r, seed=secrets.randbits(64), answer=self.answers[kind], kind=kind, **self.pack_args)
         block, now = self.chain.block, self.chain.timestamp()
         deadline = block + self.window
         # The testnet slows to 14-15 s per block at times: estimate with the slower of 12 s and the last 300 blocks.
@@ -70,11 +76,13 @@ class Owner:
 
 
 class Miner:
-    """Commits sha256(hotkey | round | salt | suite) plus its reveal URL before the deadline, publishes the
-    reveal document after it. The pending salt and suite are kept in `state_path` (mode 0600)."""
+    """Commits sha256(hotkey | round | salt | suite) plus its reveal URL before the deadline, at the earliest `delay`
+    blocks after the round was opened, and publishes the reveal document after the deadline. The pending salt and
+    suite are kept in `state_path` (mode 0600)."""
 
-    def __init__(self, chain, wallet, strategy, publisher, state_path, file_root=None):
+    def __init__(self, chain, wallet, strategy, publisher, state_path, file_root=None, delay: int = 0):
         self.chain, self.wallet, self.strategy, self.publisher = chain, wallet, strategy, publisher
+        self.delay = delay
         self.state_path, self.file_root = Path(state_path), file_root
         self.hotkey = wallet.hotkeypub.ss58_address
 
@@ -84,8 +92,10 @@ class Miner:
             self.publisher.write(st["rel"], protocol.reveal_document(self.hotkey, st["round"], st["salt"], st["suite"]))
             _save(self.state_path, {**st, "revealed": True})
             return "revealed"
-        _, info = current_pack(self.chain)
+        owner, info = current_pack(self.chain)
         if info is not None and st.get("round", 0) < info.round and block < info.deadline:
+            if self.delay and block < self.chain.commitment(owner)[0] + self.delay:
+                return None
             data = protocol.fetch(info.url("challenge.json"), file_root=self.file_root)
             if _sha(data) != info.challenge_sha256:
                 raise RuntimeError("challenge.json does not match the owner's commitment")
@@ -109,6 +119,7 @@ class Validator:
         self.file_root, self.weights_interval = file_root, weights_interval
         self.report_dir = Path(report_dir) if report_dir else None
         self.hotkey = wallet.hotkeypub.ss58_address
+        self.kind = None  # kind of contract of the round scored last, None if that round was rejected
 
     def step(self) -> dict | None:
         state = ValidatorState.load(self.state_path)
@@ -146,6 +157,7 @@ class Validator:
         return protocol.fetch(url, file_root=self.file_root)
 
     def score(self, state: ValidatorState, info: protocol.PackInfo, owner: str, hotkeys: list[str]) -> dict:
+        self.kind = None
         challenge = self.fetch(info.url("challenge.json"))
         sealed = self.fetch(info.url("hidden.tle"))
         if _sha(challenge) != info.challenge_sha256 or _sha(sealed) != info.sealed_sha256:
@@ -153,8 +165,11 @@ class Validator:
         if not protocol.timelock_ok(protocol.sealed_round(sealed.decode()), self.chain.timestamp(info.deadline)):
             return {"round rejected": {"score": 0.0, "reason": "hidden set was decryptable before the deadline block"}}
         pack = Pack.from_hidden(protocol.open_sealed(sealed.decode()))
+        if pack.family not in FAMILIES:
+            return {"round rejected": {"score": 0.0, "reason": f"unknown kind of contract: {pack.family}"}}
         if pack.round != info.round or pack.challenge().to_json() != challenge:
             return {"round rejected": {"score": 0.0, "reason": "hidden set does not match the public challenge"}}
+        self.kind = pack.family
         subs = [self.submission(hk, info) for hk in hotkeys if hk not in (owner, self.hotkey)]
         return score_round(state, pack, subs, info.deadline)
 

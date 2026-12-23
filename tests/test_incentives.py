@@ -4,8 +4,9 @@ from pathlib import Path
 import pytest
 
 from specwright import protocol, scoring
+from specwright.families import FAMILIES
 from specwright.miners import TemplateMiner
-from specwright.packs import PUBLIC_ANSWER, build_pack
+from specwright.packs import build_pack
 from specwright.validator import Submission, ValidatorState, score_round
 
 TEST_CERTIFIER = (Path(__file__).parent / "certifier_for_tests.t.sol").read_text()  # stand-in for the private suite
@@ -35,7 +36,7 @@ def suites(pack):
 
 def test_public_answer_suite_copier_earns_nothing(pack, suites):
     state = ValidatorState.new()
-    rep = score_round(state, pack, [sub("honest", suites["extended"], 40), sub("copier", PUBLIC_ANSWER, 41)], 100)
+    rep = score_round(state, pack, [sub("honest", suites["extended"], 40), sub("copier", FAMILIES["erc20"].public_answer, 41)], 100)
     assert rep["copier"]["score"] == 0 and rep["copier"]["reason"].startswith("replay of public")
     assert scoring.weights(state.averages, state.baseline_average, "owner") == {"honest": 1.0}
 
