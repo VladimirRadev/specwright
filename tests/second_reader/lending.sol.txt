@@ -1,0 +1,99 @@
+=== LedgerPool
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+interface IERC { function transfer(address,uint256) external returns (bool); function transferFrom(address,address,uint256) external returns (bool); }
+// Keeps a history of (time, debt) per person, counts its own coins, zero amounts revert, overpaying reverts, no revert data.
+contract LedgerPool {
+    struct Entry { uint64 at; uint192 debt; }
+    IERC g; IERC c; address boss; uint256 cash = 1_000_000e18;
+    mapping(address => Entry[]) book;
+    mapping(address => uint256) public goldOf;
+    event Moved(address indexed who, int256 gold, int256 coins);
+    constructor(address g_, address c_) { g = IERC(g_); c = IERC(c_); boss = msg.sender; }
+    function debtOf(address w) public view returns (uint256) {
+        uint256 n = book[w].length; if (n == 0) return 0;
+        Entry memory e = book[w][n - 1];
+        uint256 add = uint256(e.debt) * (block.timestamp - e.at);
+        uint256 q = add / 315360000; if (add % 315360000 != 0) q++;
+        return e.debt + q;
+    }
+    function deposit(uint256 a) external { if (a == 0) revert(); emit Moved(msg.sender, int256(a), 0); goldOf[msg.sender] += a; if (!g.transferFrom(msg.sender, address(this), a)) revert(); }
+    function withdraw(uint256 a) external {
+        if (a == 0 || a > goldOf[msg.sender]) revert();
+        if (debtOf(msg.sender) > (goldOf[msg.sender] - a) / 2) revert();
+        goldOf[msg.sender] -= a; if (!g.transfer(msg.sender, a)) revert();
+    }
+    function borrow(uint256 a) external {
+        if (a == 0 || a > cash) revert();
+        uint256 d = debtOf(msg.sender) + a; if (d > goldOf[msg.sender] / 2) revert();
+        cash -= a; book[msg.sender].push(Entry(uint64(block.timestamp), uint192(d))); if (!c.transfer(msg.sender, a)) revert();
+    }
+    function repay(address b, uint256 a) external {
+        uint256 d = debtOf(b); if (a == 0 || a > d) revert();
+        if (!c.transferFrom(msg.sender, address(this), a)) revert(); cash += a;
+        book[b].push(Entry(uint64(block.timestamp), uint192(d - a)));
+    }
+    function collect(uint256 a) external { if (msg.sender != boss || a == 0 || a > cash) revert(); cash -= a; if (!c.transfer(boss, a)) revert(); }
+    function entries(address w) external view returns (uint256) { return book[w].length; }
+}
+=== MirrorPool
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+interface IERC { function balanceOf(address) external view returns (uint256); function transfer(address,uint256) external returns (bool); function transferFrom(address,address,uint256) external returns (bool); }
+// Zero amounts are accepted and restart the count of R5, overpaying takes only what is owed; keeps "free" = gold - 2*debt style
+// numbers, one struct, strings; the token moves first and the check comes last; a fallback that accepts everything.
+contract MirrorPool {
+    struct Person { uint256 gold; uint256 base; uint256 since; }
+    mapping(address => Person) public people;
+    address public immutable goldToken; address public immutable coinToken; address public immutable lender;
+    uint256 public lentOut;
+    constructor(address g_, address c_) { goldToken = g_; coinToken = c_; lender = msg.sender; }
+    receive() external payable {}
+    fallback() external payable {}
+    function goldOf(address w) external view returns (uint256) { return people[w].gold; }
+    function debtOf(address w) public view returns (uint256) {
+        Person storage p = people[w]; uint256 s = block.timestamp - p.since;
+        return (p.base * (3650 days + s) + 3650 days - 1) / 3650 days;
+    }
+    function _settle(address w) private { people[w].base = debtOf(w); people[w].since = block.timestamp; }
+    function _healthy(address w) private view { require(people[w].gold >= debtOf(w) * 2, "MirrorPool: limit"); }
+    function deposit(uint256 a) external { require(IERC(goldToken).transferFrom(msg.sender, address(this), a), "gold in"); people[msg.sender].gold += a; if (a == 0) _settle(msg.sender); }
+    function withdraw(uint256 a) external { require(people[msg.sender].gold >= a, "MirrorPool: not yours"); people[msg.sender].gold -= a; if (a == 0) _settle(msg.sender); else _healthy(msg.sender); require(IERC(goldToken).transfer(msg.sender, a), "gold out"); }
+    function borrow(uint256 a) external {
+        require(IERC(coinToken).balanceOf(address(this)) >= a, "MirrorPool: empty"); IERC(coinToken).transfer(msg.sender, a);
+        _settle(msg.sender); people[msg.sender].base += a; lentOut += a; if (a != 0) _healthy(msg.sender);
+    }
+    function repay(address b, uint256 a) external {
+        _settle(b); if (a > people[b].base) a = people[b].base;
+        people[b].base -= a; IERC(coinToken).transferFrom(msg.sender, address(this), a);
+    }
+    function collect(uint256 a) external { require(msg.sender == lender, "MirrorPool: lender"); IERC(coinToken).transfer(lender, a); }
+    function name() external pure returns (string memory) { return "Mirror"; }
+}
+=== PackedPool
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+interface IERC { function balanceOf(address) external view returns (uint256); function transfer(address,uint256) external returns (bool); function transferFrom(address,address,uint256) external returns (bool); }
+// Zero amounts return early (count not restarted), overpaying: a debtless borrower succeeds without coins, else clipped;
+// stores twice the debt, panics instead of errors, extra functions that work for the caller only, mulmod rounding.
+contract PackedPool {
+    IERC immutable G; IERC immutable C; address immutable L;
+    mapping(bytes32 => uint256) private s;
+    uint256 private constant T = 10 * 365 * 86400;
+    enum K { Gold, TwiceDebt, When }
+    constructor(IERC g, IERC c) { G = g; C = c; L = msg.sender; }
+    function _k(K k, address a) private pure returns (bytes32) { return keccak256(abi.encode(k, a)); }
+    function goldOf(address a) public view returns (uint256) { return s[_k(K.Gold, a)]; }
+    function debtOf(address a) public view returns (uint256 d) {
+        d = s[_k(K.TwiceDebt, a)] / 2; uint256 dt = block.timestamp - s[_k(K.When, a)];
+        d += d * dt / T + (mulmod(d, dt, T) == 0 ? 0 : 1);
+    }
+    function _set(address a, uint256 d) private { s[_k(K.TwiceDebt, a)] = 2 * d; s[_k(K.When, a)] = d == 0 ? 0 : block.timestamp; }
+    function deposit(uint256 x) public { if (x == 0) return; s[_k(K.Gold, msg.sender)] += x; assert(G.transferFrom(msg.sender, address(this), x)); }
+    function withdraw(uint256 x) public { if (x == 0) return; uint256 left = goldOf(msg.sender) - x; assert(2 * debtOf(msg.sender) <= left); s[_k(K.Gold, msg.sender)] = left; assert(G.transfer(msg.sender, x)); }
+    function borrow(uint256 x) public { if (x == 0) return; uint256 d = debtOf(msg.sender) + x; assert(2 * d <= goldOf(msg.sender)); _set(msg.sender, d); assert(C.transfer(msg.sender, x)); }
+    function repay(address who, uint256 x) public { if (x == 0) return; uint256 d = debtOf(who); if (x > d) x = d; assert(C.transferFrom(msg.sender, address(this), x)); _set(who, d - x); }
+    function collect(uint256 x) external { assert(msg.sender == L); if (x == 0) return; assert(C.transfer(L, x)); }
+    function depositAndBorrow(uint256 a, uint256 b) external { deposit(a); borrow(b); }
+    function repayAll() external { repay(msg.sender, debtOf(msg.sender)); }
+}

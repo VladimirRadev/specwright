@@ -1,0 +1,75 @@
+=== HistoryAuction
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+interface IERC { function balanceOf(address) external view returns (uint256); function transfer(address,uint256) external returns (bool); function transferFrom(address,address,uint256) external returns (bool); }
+// Keeps every bid ever made and computes the refunds from them; the seller may not bid; empty refunds revert; after finish all
+// three views are cleared; no revert data.
+contract HistoryAuction {
+    struct B { address who; uint256 amount; bool taken; }
+    IERC c; IERC i; address s; B[] bids; uint256 end; bool over;
+    constructor(address c_, address i_) { c = IERC(c_); i = IERC(i_); s = msg.sender; end = block.timestamp + 1 days; }
+    function leader() external view returns (address) { return over || bids.length == 0 ? address(0) : bids[bids.length - 1].who; }
+    function price() public view returns (uint256) { return over || bids.length == 0 ? 0 : bids[bids.length - 1].amount; }
+    function closes() external view returns (uint256) { return over ? 0 : end; }
+    function refundOf(address w) public view returns (uint256 sum) { for (uint256 k = 0; k + 1 < bids.length; k++) if (bids[k].who == w && !bids[k].taken) sum += bids[k].amount; }
+    function bid(uint256 a) external {
+        if (over || block.timestamp >= end || msg.sender == s || a < 100 || a <= price()) revert();
+        if (!c.transferFrom(msg.sender, address(this), a)) revert();
+        bids.push(B(msg.sender, a, false)); if (block.timestamp + 600 > end) end = block.timestamp + 600;
+    }
+    function refund() external {
+        uint256 sum = refundOf(msg.sender); if (sum == 0) revert();
+        for (uint256 k = 0; k + 1 < bids.length; k++) if (bids[k].who == msg.sender) bids[k].taken = true;
+        if (!c.transfer(msg.sender, sum)) revert();
+    }
+    function finish() external {
+        if (over || block.timestamp < end) revert(); over = true;
+        if (bids.length == 0) { if (!i.transfer(s, 1)) revert(); return; }
+        B storage w = bids[bids.length - 1]; if (!c.transfer(s, w.amount) || !i.transfer(w.who, 1)) revert();
+    }
+}
+=== TotalAuction
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+interface IERC { function balanceOf(address) external view returns (uint256); function transfer(address,uint256) external returns (bool); function transferFrom(address,address,uint256) external returns (bool); }
+// Per person: all coins put in and not taken back; the refund is that minus the leading bid. Seller may bid; empty refund succeeds;
+// the views stay after finish; the clock counts seconds since START; strings and events; the order is transfer first.
+contract TotalAuction {
+    event Bid(address indexed who, uint256 amount, uint256 closes); event Finished(address winner, uint256 price); event Refunded(address who, uint256 amount);
+    IERC public immutable coin; IERC public immutable item; address public immutable seller; uint256 public immutable start = block.timestamp;
+    mapping(address => uint256) public put; address public leader; uint256 public price; uint256 private length = 86400; uint8 private phase;
+    constructor(address c_, address i_) { coin = IERC(c_); item = IERC(i_); seller = msg.sender; }
+    function closes() public view returns (uint256) { return start + length; }
+    function refundOf(address w) public view returns (uint256) { return w == leader && phase == 0 ? put[w] - price : put[w]; }
+    function bid(uint256 a) external {
+        require(block.timestamp < closes(), "TotalAuction: closed");
+        if (leader == address(0)) require(a >= 100, "TotalAuction: minimum"); else require(a > price, "TotalAuction: too low");
+        require(coin.transferFrom(msg.sender, address(this), a), "pay"); put[msg.sender] += a; leader = msg.sender; price = a;
+        uint256 gone = block.timestamp - start; if (length - gone < 600) length = gone + 600; emit Bid(msg.sender, a, closes());
+    }
+    function refund() external { uint256 x = refundOf(msg.sender); put[msg.sender] -= x; require(coin.transfer(msg.sender, x), "coin"); emit Refunded(msg.sender, x); }
+    function finish() external {
+        require(phase == 0 && block.timestamp >= closes(), "TotalAuction: not now"); 
+        address to = leader == address(0) ? seller : leader;
+        if (leader != address(0)) { put[leader] -= price; coin.transfer(seller, price); }
+        phase = 1; item.transfer(to, 1); emit Finished(leader, price);
+    }
+    function multicall(bytes[] calldata d) external { for (uint256 k; k < d.length; k++) { (bool ok,) = address(this).delegatecall(d[k]); require(ok); } }
+}
+=== StrangeAuction
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+interface IERC { function balanceOf(address) external view returns (uint256); function transfer(address,uint256) external returns (bool); function transferFrom(address,address,uint256) external returns (bool); }
+// Smallest next bid as one number; after finish the views turn to the seller, max and the far future; panics; a fallback that accepts everything.
+contract StrangeAuction {
+    IERC immutable c; IERC immutable i; address immutable s; uint256 next = 100; address top; uint256 stopAt; bool done; mapping(address => uint256) w;
+    constructor(IERC c_, IERC i_) { c = c_; i = i_; s = msg.sender; stopAt = block.timestamp + 1440 minutes; }
+    fallback() external payable {}
+    function leader() external view returns (address) { return done ? s : top; }
+    function price() external view returns (uint256) { return done ? type(uint256).max : top == address(0) ? 0 : next - 1; }
+    function closes() external view returns (uint256) { return done ? type(uint256).max : stopAt; }
+    function refundOf(address a) external view returns (uint256) { return w[a]; }
+    function bid(uint256 a) external { assert(!done && block.timestamp < stopAt && a >= next); if (top != address(0)) w[top] += next - 1; top = msg.sender; next = a + 1; if (stopAt - block.timestamp <= 600) stopAt = block.timestamp + 600; assert(c.transferFrom(msg.sender, address(this), a)); }
+    function refund() external { uint256 x = w[msg.sender]; delete w[msg.sender]; if (x > 0) assert(c.transfer(msg.sender, x)); }
+    function finish() external { assert(!done && block.timestamp >= stopAt); done = true; if (top == address(0)) assert(i.transfer(s, 1)); else { assert(i.transfer(top, 1)); assert(c.transfer(s, next - 1)); } }
+}

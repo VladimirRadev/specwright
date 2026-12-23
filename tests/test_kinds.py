@@ -119,6 +119,19 @@ def test_fair_suites_never_call_a_correct_version_broken(kind):
 
 
 @pytest.mark.parametrize("kind", NEW)
+def test_fair_suites_accept_correct_programs_that_somebody_else_wrote(kind):
+    """A second reader wrote three programs per kind from spec.md alone, before seeing ours: other data structures, other
+    order of work, every open point decided differently. The danger is a rule that says less than our tests demand."""
+    parts = (ROOT / f"tests/second_reader/{kind}.sol.txt").read_text().split("=== ")[1:]
+    programs = {part.split("\n", 1)[0].strip(): part.split("\n", 1)[1] for part in parts}
+    suites = {**try_kind.fair_suites(kind), "stand-in": stand_in(kind)}
+    if packs.private_answer_path(kind).exists():
+        suites["private answer"] = packs.load_private_answer(kind)
+    got = try_kind.matrix(kind, programs, suites)
+    assert len(programs) == 3 and got == {name: dict.fromkeys(programs, True) for name in suites}
+
+
+@pytest.mark.parametrize("kind", NEW)
 def test_the_public_answers_leave_something_to_earn(kind):
     missed = try_kind.missed_bugs(kind, try_kind.fair_suites(kind), styles=1)
     assert len(missed[scoring.PUBLIC_TEMPLATE]) > len(missed[scoring.PUBLIC_ANSWER]) >= 2

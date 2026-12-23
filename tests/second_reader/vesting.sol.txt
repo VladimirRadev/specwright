@@ -1,0 +1,62 @@
+=== StreamPlan
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+interface IERC { function balanceOf(address) external view returns (uint256); function transfer(address,uint256) external returns (bool); }
+// Remembers an end of the clock instead of an amount; late stop succeeds; zero claims succeed; no revert data.
+contract StreamPlan {
+    IERC coin; address worker; address employer; uint256 immutable born = block.timestamp; uint256 public stoppedAt; uint256 public paid;
+    constructor(address c, address w) { coin = IERC(c); worker = w; employer = msg.sender; }
+    function earned() public view returns (uint256) {
+        uint256 now_ = stoppedAt == 0 ? block.timestamp : stoppedAt; uint256 s = now_ - born;
+        if (s < 7776000) return 0; if (s >= 31536000) return 1000 ether;
+        return 1000 ether * s / 31536000;
+    }
+    function claim(uint256 a) external { if (msg.sender != worker) revert(); if (paid + a > earned()) revert(); paid += a; if (!coin.transfer(worker, a)) revert(); }
+    function stop() external { if (msg.sender != employer || stoppedAt != 0) revert(); uint256 back = 1000 ether - earned(); stoppedAt = block.timestamp; if (!coin.transfer(employer, back)) revert(); }
+}
+=== BalancePlan
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+interface IERC { function totalSupply() external view returns (uint256); function balanceOf(address) external view returns (uint256); function transfer(address,uint256) external returns (bool); }
+// Counts from the coins it holds; late stop reverts; zero claims revert; freezes by storing the unclaimed rest; events and strings.
+contract BalancePlan {
+    event Claimed(address indexed by, uint256 amount); event Stopped(uint256 kept, uint256 given);
+    IERC private immutable token; address public immutable worker; address public immutable employer; uint256 public immutable cliff; uint256 public immutable end;
+    uint256 private out; bool public ended; uint256 private frozen;
+    constructor(address c, address w) { token = IERC(c); worker = w; employer = msg.sender; cliff = block.timestamp + 90 days; end = block.timestamp + 365 days; }
+    function paid() external view returns (uint256) { return out; }
+    function _all() private view returns (uint256) { return token.totalSupply(); }
+    function earned() public view returns (uint256) {
+        if (ended) return frozen;
+        if (block.timestamp >= end) return _all();
+        if (block.timestamp < cliff) return 0;
+        // all minus what is still to come, rounded so that the earned part is rounded down
+        uint256 togo = _all() * (end - block.timestamp); uint256 up = togo / 365 days; if (togo % 365 days > 0) up++;
+        return _all() - up;
+    }
+    function claim(uint256 a) external {
+        require(msg.sender == worker, "worker only"); require(a > 0, "nothing"); require(a <= earned() - out, "too much");
+        require(token.transfer(msg.sender, a), "coin"); out += a; emit Claimed(msg.sender, a);
+    }
+    function stop() external {
+        require(employer == msg.sender, "employer only"); require(!ended, "stopped"); require(block.timestamp < end, "over");
+        frozen = earned(); ended = true; uint256 keep = frozen - out; uint256 give = token.balanceOf(address(this)) - keep;
+        token.transfer(employer, give); emit Stopped(keep, give);
+    }
+    function release() external { uint256 a = earned() - out; require(msg.sender == worker && a > 0); out += a; token.transfer(worker, a); }
+}
+=== LatchPlan
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+interface IERC { function transfer(address,uint256) external returns (bool); }
+// Late stop succeeds without a coin transfer; owed is a running number of "claimable"; panics; a fallback that accepts everything.
+contract LatchPlan {
+    IERC immutable c; address[2] who; uint64 immutable t0; uint256 left = 1000e18; uint256 cap = type(uint256).max; uint256 done;
+    constructor(IERC c_, address w) { c = c_; who = [msg.sender, w]; t0 = uint64(block.timestamp); }
+    fallback() external payable {}
+    function paid() external view returns (uint256) { return done; }
+    function _rate(uint256 s) private pure returns (uint256) { return s < 90 days ? 0 : s >= 365 days ? 1000e18 : s * 1000e18 / 365 days; }
+    function earned() public view returns (uint256 e) { e = _rate(block.timestamp - t0); if (e > cap) e = cap; }
+    function claim(uint256 a) external { assert(msg.sender == who[1]); uint256 free = earned() - done; free -= a; if (a == 0) return; done += a; left -= a; assert(c.transfer(who[1], a)); }
+    function stop() external { assert(msg.sender == who[0] && cap == type(uint256).max); cap = earned(); uint256 b = 1000e18 - cap; if (b > 0) { left -= b; assert(c.transfer(who[0], b)); } }
+}
