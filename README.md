@@ -40,8 +40,8 @@ scored round in which the miners took part the honest one is the only one with a
 reason the mechanism predicts. See [Live testnet](#live-testnet-netuid-698), or
 [check every round yourself](#check-it-yourself) with one command and no key.
 
-**Pitch deck (9 slides, PDF):** [docs/specwright-pitch-deck.pdf](docs/specwright-pitch-deck.pdf): problem, buyers, mechanism,
-attacks, live results, why Bittensor, economics and go-to-market, roadmap.
+**Pitch deck (10 slides, PDF):** [docs/specwright-pitch-deck.pdf](docs/specwright-pitch-deck.pdf): the mistake, the game, how a
+round works, attacks, how to check us, why Bittensor, the plan for customers, what is missing.
 
 **Demo video (3:51):** https://youtu.be/t-NgT4EAwK4 (the problem, the mechanism, the live testnet subnet 698, the
 validator reports, weights and incentive on chain, buyers, economics, the difference from Proven; real terminal output
