@@ -77,7 +77,7 @@ def kinds(rounds: list[dict]) -> str:
     count = Counter(filter(None, map(word, rounds)))
     if len(count) == 1:
         return f"There is one kind of program so far: a {next(iter(count))} contract."
-    parts = [f"{'an' if w[0] in 'aeiou' else 'a'} {w} ({n} rounds)" for w, n in count.items()]
+    parts = [f"{'an' if w[0] in 'aeiou' else 'a'} {w} ({n} round{'s' * (n != 1)})" for w, n in count.items()]
     return f"{NUMBERS[len(count)]} kinds of programs so far: {', '.join(parts[:-1])} and {parts[-1]}."
 
 

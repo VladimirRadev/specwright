@@ -17,7 +17,7 @@ coins, `DURATION` one day and `EXTENSION` ten minutes, both in seconds.
 - **R4** `closes()` is `START + DURATION` at first. A bid made when fewer than `EXTENSION` seconds are left moves `closes()` to the time of that bid plus `EXTENSION`; every other bid leaves it as it is.
 - **R5** A new bid adds the whole bid that led before to `refundOf(its bidder)`, on top of what already waits there. This also holds when leaders raise their own bid. The leading bid itself is not part of `refundOf`.
 - **R6** `refund()` moves exactly `refundOf(caller)` coins from the auction to the caller and sets `refundOf(caller)` to 0. It is possible at any time, before and after the auction closes and after `finish`.
-- **R7** `finish()` can be called by anybody from the second `closes()` on. It moves exactly `price()` coins to the seller and the item to `leader()`, whether or not all refunds were taken.
+- **R7** `finish()` can be called by anybody from the second `closes()` on. It moves the leading bid, exactly as many coins as `price()` showed until then, to the seller and the item to the person who was `leader()` until then, whether or not all refunds were taken.
 - **R8** If there was no bid, `finish()` moves the item back to the seller, and no coins.
 - **R9** `finish()` MUST revert before the time `closes()`, and it MUST revert if it succeeded before.
 - **R10** Every call that breaks none of these rules succeeds, except where the list below leaves it open.
@@ -26,7 +26,7 @@ coins, `DURATION` one day and `EXTENSION` ten minutes, both in seconds.
 
 - The revert data: a string, a custom error, or no data at all.
 - Events: which ones the auction emits, if any.
-- A `refund` when nothing waits for the caller: it may revert, or succeed without moving coins.
+- A `refund` when nothing waits for the caller, also when the caller leads: it may revert, or succeed without moving coins.
 - Whether the seller may bid.
 - What `leader()`, `price()` and `closes()` return after `finish`.
 - Coins or items that reach the auction in another way than described above.

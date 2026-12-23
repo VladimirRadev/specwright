@@ -21,6 +21,7 @@ abstract contract Base is Harness {
         t = IPool(_create(abi.encode(address(gold), address(coin)))); // this test contract is the lender
         coin.transfer(address(t), POOL_COINS);
         coin.approve(address(t), type(uint256).max); // the lender keeps PURSE coins and no gold
+        gold.approve(address(t), type(uint256).max);
         address[3] memory people = [ALICE, BOB, CAROL];
         for (uint256 i = 0; i < 3; i++) {
             gold.transfer(people[i], PURSE);

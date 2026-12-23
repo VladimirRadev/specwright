@@ -51,6 +51,8 @@ def test_public_suites_and_challenge_follow_the_kind_of_the_round():
         assert (ch.spec, ch.base) == (family.spec, family.base) and f"contract {family.contract} " in ch.shown
         assert suites[scoring.PUBLIC_TEMPLATE] == TemplateMiner().write_suite(ch)
         names.add(family.word)
+        assert suites[scoring.PUBLIC_TEMPLATE].count("function test") == len(family.rules.RULES)  # each finds its rule in the text
+        assert TemplateMiner(extended=True).write_suite(ch).count("function test") == len(family.rules.RULES + family.rules.EXTENDED_RULES)
     assert len(names) == len(FAMILIES)
 
 

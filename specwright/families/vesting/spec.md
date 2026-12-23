@@ -11,7 +11,7 @@ sender has.
 
 ## Required behaviour
 
-- **R1** `earned()` is 0 while fewer than `WAIT` seconds have passed since `START`. From `START + WAIT` on, that second included, it is `TOTAL * s / YEAR`, rounded down, where `s` is the number of seconds since `START`: the waiting time counts too. From `START + YEAR` on it is `TOTAL`.
+- **R1** As long as the plan was not stopped (then R7 holds), `earned()` is 0 while fewer than `WAIT` seconds have passed since `START`. From `START + WAIT` on, that second included, it is `TOTAL * s / YEAR`, rounded down, where `s` is the number of seconds since `START`: the waiting time counts too. From `START + YEAR` on it is `TOTAL`.
 - **R2** `paid()` is the sum of all coins that `claim` has moved to the worker so far. A payment does not change `earned()`.
 - **R3** `claim(amount)`, called by the worker, moves exactly `amount` coins from the plan to the worker. This is possible at any time, also after the plan was stopped.
 - **R4** `claim` MUST revert if `amount` exceeds `earned() - paid()`; a claim of exactly that much succeeds.

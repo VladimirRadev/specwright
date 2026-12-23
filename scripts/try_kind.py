@@ -88,7 +88,9 @@ def strict_claims(kind: str) -> dict[str, tuple[int, int]]:
     """claim -> (correct versions it accepts, correct versions it calls broken). Raises if a claim does not follow the
     option it belongs to: then the option would not be a difference that a suite can see."""
     render, options = FAMILIES[kind].render.render, correct_versions(kind)
-    strict = {(field, value): code for field, tests in FAMILIES[kind].rules.STRICT.items() for value, code in tests.items()}
+    strict = {(field, value): code for field, tests in getattr(FAMILIES[kind].rules, "STRICT", {}).items() for value, code in tests.items()}
+    if not strict:
+        return {}
     got = matrix(kind, {v: render(v, o) for v, o in options.items()},
                  {f"{f}={v}": HEADER + code + "\n}\n" for (f, v), code in strict.items()})
     for field, value in strict:
@@ -119,8 +121,9 @@ def versions(kind: str) -> None:
     print(f"{len(family.render.BUGS)} bugs, each written in 4 ways:")
     for name, missed in bugs.items():
         print(f"  {name:20s} catches {len(family.render.BUGS) - len(missed)}, misses {dict(missed) or 'none'}")
-    print("What the rules leave open; a suite that demands it is wrong (accepted by / fails on correct versions):")
-    for claim, (accepts, fails) in strict_claims(kind).items():
+    if claims := strict_claims(kind):  # the token's two are part of its pinned attacker
+        print("What the rules leave open; a suite that demands it is wrong (accepted by / fails on correct versions):")
+    for claim, (accepts, fails) in claims.items():
         print(f"  {claim:20s} {accepts} / {fails}")
     total, caught = syntactic(kind)
     print(f"{total} small random changes compile, the private answer catches {caught}; the others are never used")

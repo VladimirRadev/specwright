@@ -5,7 +5,8 @@ gold, and pay them back with 10% interest a year. One unit of gold counts as muc
 
 The harness creates the two tokens `gold` and `coin` and the pool, exposed as `t` (type `IPool`). The test contract
 creates the pool, so it is the **lender**. The pool starts with `POOL_COINS` coins; ALICE, BOB and CAROL each start with
-`PURSE` gold and `PURSE` coins, the lender with `PURSE` coins. All four have given the pool an unlimited allowance.
+`PURSE` gold and `PURSE` coins, the lender with `PURSE` coins and no gold. All four have given the pool an unlimited
+allowance for both tokens.
 Both tokens refuse (revert) a transfer of more than the sender has.
 
 ## Required behaviour
@@ -26,7 +27,7 @@ Both tokens refuse (revert) a transfer of more than the sender has.
 - The revert data: a string, a custom error, or no data at all.
 - Events: which ones the pool emits, if any.
 - Calls with an `amount` of 0: they may revert or succeed, and may or may not restart the count of R5.
-- A `repay` of more than the whole debt: it may revert, or take only as many coins as are owed.
+- A `repay` of more than the whole debt, also when nothing is owed: it may revert, or take only as many coins as are owed.
 - Gold or coins that reach the pool in another way than through its functions.
 - What happens if the clock runs backwards or jumps more than 1,000 years ahead: a suite must not do either.
 - Storage layout, gas use, code shape and additional functions.
