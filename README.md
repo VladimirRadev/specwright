@@ -93,8 +93,9 @@ and one download ran out of time on a busy host. When a suite's 240 seconds are 
 on count as not caught (since 23 Dec the reports mark such a result with `timed_out`). No attacker scored in either.
 
 A replay of all 200 rounds from public data alone ([how](#check-it-yourself), 23 Dec) gives the same score and the same
-reason as the validator's report in 1,319 of 1,323 entries; the other four are all in round 68. It also scores the seven
-rounds without a report: miner1 is valid there and every attacker scores 0.
+reason as the validator's report in 1,319 of 1,323 entries; the other four are all in round 68. A second replay on
+[GitHub's Linux machine](https://github.com/VladimirRadev/specwright/actions/runs/51235514430) printed the same table for all
+200 rounds. Both also score the seven rounds without a report: miner1 is valid there and every attacker scores 0.
 
 **Incentive on chain** (11 Dec 2026, block 8,636,290): both weight rows give miner1 100%
 (`btcli query weights --netuid 698 --network test --json` printed `{"0":{"2":1.0},"1":{"2":1.0}}`), and the
