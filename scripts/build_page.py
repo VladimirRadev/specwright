@@ -132,9 +132,9 @@ def build(data: dict, template: str, evidence: Path) -> str:
                  for marks in (days, long))
 
     if data["running"]:
-        now = f"<b>Now:</b> round {data['running']['round']} is running, closes about {utc(data['running']['closes_time'])[11:]} UTC"
+        now = f"<b>Next:</b> round {data['running']['round']}, closes about {utc(data['running']['closes_time'])[11:]} UTC"
     elif end - rounds[-1]["closed_time"] <= PAUSE:
-        now = "<b>Now:</b> between two rounds"
+        now = "<b>Next:</b> a new round starts within minutes"
     else:
         now = f'<b class="alarm">Now: nothing is running</b>, for {span(end - rounds[-1]["closed_time"])}'
     lost = sum(b - a for _, a, b in gaps)
