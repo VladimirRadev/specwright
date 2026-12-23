@@ -8,7 +8,7 @@ In September 2020 the lending service bZx read one balance one step too early. W
 twice, and an attacker took about 8 million dollars. Two audit firms had read the code. (bZx got the money back within two
 days. [Sources](#the-bzx-mistake).)
 
-Specwright is a Bittensor subnet that pays for the test that catches such a mistake.
+Specwright is a Bittensor subnet built to pay for the tests that catch such mistakes.
 
 **[Can you catch it? Play a round](https://vladimirradev.github.io/specwright/play/)**: 22 versions of one small token, 19 broken,
 3 correct. Tick what must be true, press Run. Nothing to install.
@@ -29,8 +29,8 @@ Track 1 (Build a Subnet).
 |---|---|
 | Incentive mechanism | [Play a round](https://vladimirradev.github.io/specwright/play/): one false alarm makes an answer worth zero. Then [Scoring](#scoring-specwrightscoringpy-specwrightvalidatorpy) and the table of attacks below it |
 | Technical execution | [The live page](https://vladimirradev.github.io/specwright/), built from the chain by GitHub, and [one command](#check-it-yourself) that judges every round again without a key |
-| Market | [The bZx mistake](#the-bzx-mistake); buyers and prices in the [pitch deck](docs/specwright-pitch-deck.pdf) |
-| Why Bittensor | A good suite is hard to write; checking one version takes about 0.2 seconds, and pass or fail leaves nothing to argue about |
+| Market | [The bZx mistake](#the-bzx-mistake); buyers in the [pitch deck](docs/specwright-pitch-deck.pdf) |
+| Why Bittensor | Thinking of every test that matters is hard; checking one version takes about 0.2 seconds, and anybody can run the check again |
 | Scalability | [Notes and limits](#notes-and-limits): one contract family today |
 | Go-to-market | [Pitch deck](docs/specwright-pitch-deck.pdf). No customer has paid yet |
 
@@ -203,29 +203,32 @@ python scripts/one_line.py    # needs Foundry and solc as in "Check it yourself"
 ```
 
 It takes the answer that miner1 committed for round 1 (9 December 2026, block 8,625,429), checks it against the fingerprint
-on the chain and runs it with the validator's evaluator. With the line in its right place all 12 tests pass. With the line
+copied from that block and runs it with the validator's evaluator. With the line in its right place all 12 tests pass. With the line
 one step too early two of them fail: `test_self_transfer_keeps_balance` and `test_self_transferFrom_keeps_balance`. Time to the
-verdict: median 0.20 s of 11 runs on an M4 Max, start of forge included. The same kind of mistake (`self_transfer_mints`) was
-hidden in each of the rounds 1 to 202.
+verdict: median 0.20 s of 11 runs on an M4 Max, start of forge included, compiling not. The same kind of mistake
+(`self_transfer_mints`) was in every one of the rounds 1 to 202, in 200 of them hidden, in rounds 14 and 40 as the shown example.
+
+Both public suites catch this mistake too, so catching it alone earns nothing. The subnet pays only for what lies above them.
 
 Sources: [bZx's report](https://web.archive.org/web/20200916064715/https://bzx.network/blog/incident) of 15 September 2020 (the
-amounts, about 8.1 million dollars by its own count, and "all funds are recovered"); the
+amounts, which were worth [about 8.1 million dollars](https://news.bitcoin.com/defi-platform-bzx-recovers-stolen-8-1-million-from-hacker/), and "all funds are recovered"); the
 [repair](https://github.com/OokiTrade/contractsV2/commit/862d44ae5782263f6d99e32bfc270d58e7c2dd56), which moves the line down; the
 audit reports of [1 September](https://web.archive.org/web/20200921015531/https://bzx.network/pdfs/peckshield-audit-report-bZxV2-v1.0rc1.pdf)
 and [4 September 2020](https://web.archive.org/web/20201030183854/https://bzx.network/pdfs/bZx_v2_Audit%E2%80%93Report_CertiK.pdf). Each
 report names the commit it covers (`e0c7ec0`, `471dce9`), and the line stands in both; neither report mentions it.
-[One developer](https://www.newsbtc.com/news/1inch-exchange-co-founder-disputes-claims-bzx-attackers-stole-8m-in-defi-exploit) counted less than bZx.
+A co-founder of 1inch [counted about 1.7 million](https://www.newsbtc.com/news/1inch-exchange-co-founder-disputes-claims-bzx-attackers-stole-8m-in-defi-exploit).
 
 ### The game
 
-[`play/`](play) is the page "Can you catch what two audits missed?". Its 22 tokens are the hidden set of round 105, opened after
-the deadline and checked against the hash on the chain. The eight fair sentences are together exactly miner1's 12 tests;
+[`play/`](play) is the page "Can you catch what two audits missed?". Its 22 tokens are the set of round 105: 21 were hidden,
+one broken one was the example shown to everybody. `play/round105.json` was opened after the deadline; without that file the
+script downloads the sealed set, checks it against the hash in the owner's commitment and opens it again. The eight fair sentences are together exactly miner1's 12 tests;
 three more claim something that the shown example does and the specification leaves open. The page calculates nothing: all
 2,047 combinations were run through the evaluator before (`play/results.json`).
 
 ```bash
 python scripts/build_game.py check       # 40 random combinations again; "check 0" runs all of them
-python scripts/build_game.py page site   # writes site/index.html
+python scripts/build_game.py page site/play   # writes site/play/index.html
 ```
 
 ## How Specwright differs from earlier work

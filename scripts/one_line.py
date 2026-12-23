@@ -1,10 +1,11 @@
-"""One line, eight million dollars: does a test from the subnet catch it?
+"""One line, eight million dollars: does an answer from the subnet catch it?
 
   python scripts/one_line.py
 
 story/OneLine.sol is our own small copy of the bZx mistake of September 2020. This script moves the one line to its
 right place to get the correct version, takes the answer that the honest miner handed in for round 1 of subnet 698
-(9 December 2026), checks it against the fingerprint that stands on the public chain, and runs it on both versions with
+(9 December 2026), checks it against the
+fingerprint copied from the public chain (block 8,625,429), and runs it on both versions with
 the validator's evaluator: same static check, same sandbox, same command.
 """
 from __future__ import annotations
@@ -65,14 +66,14 @@ def main() -> None:
         results(ws, "OneLine")  # the first run warms the disk cache
         runs = [results(ws, "OneLine") for _ in range(11)]
         fixed, _ = results(ws, "Fixed")
-    print(f"Answer of round {ROUND}, miner {HOTKEY[:8]}..., fingerprint {FINGERPRINT[:16]}... matches the chain.\n")
+    print(f"Answer of round {ROUND}, miner {HOTKEY[:8]}..., fingerprint {FINGERPRINT[:16]}... as in block 8,625,429 of the test chain.\n")
     print(f"The line in its right place:   {'all ' + str(len(fixed)) + ' tests pass' if all(fixed.values()) else 'FALSE ALARM'}")
     print(f"The line one step too early:   {'BUG FOUND' if not verdict.passed['OneLine'] else 'NOT FOUND'}")
     for name, ok in runs[0][0].items():
         print(f"  {'pass' if ok else 'FAIL'}  {name}")
     times = [s for _, s in runs]
     print(f"\nTime to the verdict: median {statistics.median(times):.2f} s of {len(times)} runs "
-          f"(from {min(times):.2f} to {max(times):.2f} s), forge start included.")
+          f"(from {min(times):.2f} to {max(times):.2f} s), start of forge included, compiled before.")
 
 
 if __name__ == "__main__":

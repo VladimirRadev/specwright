@@ -1,4 +1,5 @@
 """The game page looks its results up in play/results.json. These tests hold that file against the real evaluator."""
+import hashlib
 import json
 import random
 import re
@@ -31,6 +32,11 @@ def test_the_fair_sentences_are_exactly_the_miners_answer():
     assert sorted(names) == sorted(re.findall(r"function (test_\w+)", game.one_line.miner_suite())) and len(names) == 12
     whole = "".join(game.tests()[n] for n in names) + game.HEADER + "}"
     assert sorted(re.sub(r"\s", "", whole)) == sorted(re.sub(r"\s", "", game.one_line.miner_suite()))  # nothing was cut off
+
+
+def test_the_kept_set_is_the_one_that_was_opened():
+    """SHA-256 of what `pack()` gets when it downloads the sealed set, checks it against the chain's hash and opens it."""
+    assert hashlib.sha256(game.PACK.read_bytes()).hexdigest() == "15a0b14d0a39ca1adf9e2eee6657481d689a0bf38d25c4f30e7a0c1a382d2d71"
 
 
 def test_results_belong_to_this_game(stored):

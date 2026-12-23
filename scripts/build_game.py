@@ -4,10 +4,11 @@
   python scripts/build_game.py check [N]        # runs N random combinations again (default 40; 0 = all) and compares
   python scripts/build_game.py page DIR         # writes DIR/index.html
 
-The 22 tokens are the real hidden set of round 105 of subnet 698 (16 December 2026): 19 broken ones and 3 correct ones.
+The 22 tokens are the real set of round 105 of subnet 698 (16 December 2026): 19 broken ones and 3 correct ones. 21 were
+hidden, one broken one was the example shown to everybody.
 Each sentence stands for one or two Foundry tests. The eight fair sentences are together exactly the 12 tests that miner1
-handed in; the three tempting ones claim something that is true for the one token everybody was shown and that the
-description leaves open. The page looks results up, it does not calculate any.
+handed in; the three tempting ones claim something that is true for that example and that the
+rules leave open. The page looks results up, it does not calculate any.
 """
 from __future__ import annotations
 
@@ -38,6 +39,7 @@ ROUND = 105
 # SHA-256 of the sealed hidden set, in the owner's commitment on the test chain (block 8,676,058), and where it lies
 SEALED_SHA256 = "c76cf1d0f4d42057842744c7519f4b7f242846e64312b90657c7ff91878b1145"
 SEALED_URL = f"https://gist.githubusercontent.com/VladimirRadev/c74471beb0a86d8bce81c42ccda5d9e7/raw/round{ROUND}-hidden.tle"
+# The set was opened after the deadline and is kept here. Without the file the script downloads, checks and opens it again.
 PACK, RESULTS = ROOT / "play/round105.json", ROOT / "play/results.json"
 
 STRICT_TESTS = {
@@ -65,13 +67,13 @@ SENTENCES = {
     "Send 30: you have 30 less, the other has 30 more.":
         (["test_supply_is_fixed", "test_transfer_moves_exact_amount"], None),
     "A refused payment says \u201cERC20: balance\u201d.":
-        (["test_refusal_words"], "It refuses the payment too, but in other words. The description leaves the words open."),
+        (["test_refusal_words"], "It refuses the payment too, but without these words. The rules leave the words open."),
     "You can send all you have, but not one more.":
         (["test_overdraw_reverts_but_whole_balance_moves", "test_transferFrom_whole_balance_then_overdraw"], None),
     "Sending to yourself changes nothing.":
         (["test_self_transfer_keeps_balance", "test_self_transferFrom_keeps_balance"], None),
     "An unlimited permission stays unlimited.":
-        (["test_unlimited_stays_unlimited"], "Here even an unlimited permission goes down when it is used. The description allows both."),
+        (["test_unlimited_stays_unlimited"], "Here even an unlimited permission goes down when it is used. The rules allow both."),
     "Every payment goes into the public record.":
         (["test_transfer_emits_event"], None),
     "Sending zero works like any other payment.":
@@ -79,10 +81,10 @@ SENTENCES = {
     "Friends can pay from your tokens only if you permit it.":
         (["test_transferFrom_moves_and_checks"], None),
     "Nobody can send tokens to address 0.":
-        (["test_address_zero_is_refused"], "Here you can send tokens to address 0. The description allows both."),
+        (["test_address_zero_is_refused"], "Here you can send tokens to address 0. The rules allow both."),
     "A new permission replaces the old one.":
         (["test_approve_overwrites_and_emits"], None),
-    "A friend's payment uses up your permission.":
+    "A friend pays 30: a limited permission falls by 30.":
         (["test_allowance_decreases"], None),
 }
 TESTS = [names for names, _ in SENTENCES.values()]
@@ -94,12 +96,12 @@ PLAIN = {
     "from_balance_boundary": ("Last token stuck for friends", "A friend with your permission can never send your last token."),
     "allowance_boundary": ("Permission never fully usable", "Permit 100, and only 99 can be spent."),
     "allowance_not_spent": ("Permission never runs out", "Permit 100 once, and your friend can take 100 again and again."),
-    "wrong_allowance_slot": ("Wrong permission shrinks", "The friend's own permission goes down, yours stays: your friend can take 100 again and again."),
+    "wrong_allowance_slot": ("Changes the wrong permission", "The rest is written into the friend's permission to you. Yours stays, so your friend can take 100 again and again."),
     "no_allowance_check": ("Anyone can take your tokens", "Nobody asks whether you gave permission."),
     "spends_caller": ("Takes from the wrong person", "The friend pays with their own tokens instead of yours."),
     "approve_adds": ("New permission is added on top", "Lower a permission from 100 to 30, and it becomes 130."),
-    "approve_no_event": ("Permissions leave no record", "Nobody can see that a permission was given."),
-    "no_transfer_event": ("Payments leave no record", "Wallets and exchanges never learn about the payment."),
+    "approve_no_event": ("Permissions leave no record", "No record says that a permission was given."),
+    "no_transfer_event": ("Payments leave no record", "Programs that follow the record miss the payment."),
     "event_swapped": ("Record says the opposite", "The record names the receiver as the sender."),
     "returns_false": ("Pays, but says \u201cfailed\u201d", "The payment worked, but the token answers that it did not. A shop would ask you to pay again."),
     "zero_amount_reverts": ("Refuses zero", "Sending zero stops the whole program that asked for it."),
@@ -152,7 +154,8 @@ def workspace() -> tuple[Workspace, list[str]]:
 
 def compute() -> None:
     ws, ids = workspace()
-    known = json.loads(RESULTS.read_text())["results"] if RESULTS.exists() else [None]
+    stored = json.loads(RESULTS.read_text()) if RESULTS.exists() else {}
+    known = stored["results"] if (stored.get("tests"), stored.get("tokens")) == (TESTS, ids) else [None]
     with ws:
         for picked in range(len(known), 1 << len(SENTENCES)):
             known.append(judge(ws, ids, picked))
