@@ -168,7 +168,7 @@ function show(i) {
     return tr;
   }));
   const task = byId('task');
-  task.replaceChildren('The task of this round: ', link('block ' + r.b.toLocaleString('en'), D.explorer + r.b), ', ', link('description', r.u + '-challenge.json'), ', ', link('hidden versions', r.u + '-hidden.tle'), r.x ? '. In the block, open' : ' (locked until the deadline). In the block, open a line named commitments.setCommitment: it holds the fingerprint shown here and the address of the file.');
+  task.replaceChildren('The task of this round: ', link('block ' + r.b.toLocaleString('en'), D.explorer + r.b), ', ', link('description', r.u + '-challenge.json'), ', ', link('hidden versions', r.u + '-hidden.tle'), (r.x ? '' : ' (locked until the deadline)') + '. In the block, open a line named commitments.setCommitment: it holds the fingerprint shown here and the address of the file.');
   mark(r);
 }
 

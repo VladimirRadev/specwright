@@ -161,8 +161,11 @@ def test_an_outsider_gets_a_column_and_does_not_break_the_comparison(tmp_path):
     data["rounds"][1]["pay"] = {HOTKEY["miner1"]: 0.6, stranger: 0.4}
     text = page(data, tmp_path)
     assert "They earned zero." in text and "<b>odd" not in text and "40%" in text
+    data["rounds"][-1] |= {"rejected": "owner files do not match", "entries": {}}
+    data["rounds"][-2]["entries"][HOTKEY["pinned"]]["timed_out"] = True
+    text = page(data, tmp_path)
     newest = {**data, "rounds": data["rounds"][-2:]}
-    assert check_rounds.compare(text, newest) == (2, []) and check_rounds.compare(text, data) == (6, [])
+    assert check_rounds.compare(text, newest) == (1, []) and check_rounds.compare(text, data) == (5, [])  # one timed out
 
 
 def test_page_does_not_hide_a_paid_cheater_a_pause_or_a_stop(tmp_path):

@@ -114,7 +114,7 @@ matched `--network` and `--netuid`) stopped all eight processes at once. A guard
 ten minutes.
 
 **What a pause costs.** A miner that misses a round gets 0 for it. In six of the pauses this pulled miner1's moving average
-just below the better public suite (after round 31: 0.3413 against 0.3418), and then the rule gives all weight to the owner
+below that of the better public suite (after round 31: 0.3413 against 0.3419), and then the rule gives all weight to the owner
 hotkey, whose share the chain burns. At the end of 176 of the 200 rounds miner1 held 100% of the miners' incentive, at the end
 of 20 the owner hotkey did, at the end of the first 4 nobody, and never an attacker.
 
@@ -353,7 +353,7 @@ round"); the validator keeps the scored round and retries the weight call on the
 ## Notes and limits
 
 - All miners on subnet 698 are ours, the attackers included. Nobody from outside has attacked it yet. Miner1 is a fixed
-  template: it handed in the same suite in all 200 rounds. It shows that the scoring works, not how good miners can get.
+  template: it handed in the same suite every time. It shows that the scoring works, not how good miners can get.
 - A validator recognises a copied suite by its memory of earlier rounds. One that starts with an empty memory sees
   the honest miner and its copy on a second hotkey as equals and pays whichever committed first; the copy still adds
   nothing to what the pair earns together. Such a validator should start from the `state.json` that

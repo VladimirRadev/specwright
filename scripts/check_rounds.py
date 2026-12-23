@@ -28,7 +28,7 @@ NAMES = ROOT / "evidence/testnet-698/names.json"
 ROUND_1_DEADLINE = 8625726  # block; the owner's commitment of round 1 stands in the chain's state there
 MINERS = ("miner1", "copier", "sybil", "pinned", "fingerprint")
 PAY = ("pay: miner1", "pay: owner (burned)", "pay: attackers", "pay: others")
-ABSENT = "did not take part"
+ABSENT, THROWN_OUT = "did not take part", "round thrown out"
 
 
 def names() -> dict[str, str]:
@@ -43,7 +43,7 @@ def cell(rec: dict, who: str) -> str:
     """One participant in one round: its score and what it was judged for."""
     e = rec["entries"].get(who)
     if rec["rejected"]:
-        return "round thrown out"
+        return THROWN_OUT
     if e is None:
         return ABSENT
     if e["reason"] == "not revealed":
@@ -126,13 +126,17 @@ def compare(page: str, data: dict) -> tuple[int, list[str]]:
     for rec, row in zip(data["rounds"], rows):
         if rec["closed_time"] >= shown.read:
             continue
-        compared += 1
         ours, page_row = dict(zip(head, row)), by_round.get(row[0])
+        if any("(timed out)" in text for text in (*ours.values(), *(page_row or {}).values())):
+            print(f"round {row[0]}: not compared, a run hit its time limit", file=sys.stderr)  # differs from run to run
+            continue
+        compared += 1
         if page_row is None:
             wrong.append(f"round {row[0]}: missing on the page")
             continue
+        empty = THROWN_OUT if rec["rejected"] else ABSENT
         for column in ours | page_row:  # an outsider's column exists only where that outsider took part
-            a, b = page_row.get(column, ABSENT), ours.get(column, ABSENT)
+            a, b = page_row.get(column, empty), ours.get(column, empty)
             if a != b:
                 wrong.append(f"round {row[0]}, {column}: page {a!r}, chain {b!r}")
     return compared, wrong
