@@ -1,0 +1,77 @@
+# Reads subnet 698 from the public chain, judges every new round again and builds the live page.
+# Nothing goes public until the repository variable LIVE_PAGE is "on" and GitHub Pages is set to "GitHub Actions".
+name: live page
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name != 'schedule' || vars.LIVE_PAGE == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350 # the first run judges every round since 9 December, later runs only the new ones
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.10.0
+      - name: Install bittensor, pytest and solc 0.8.28
+        run: |
+          pip install --quiet bittensor==11.3.7 pytest==8.4.2
+          mkdir -p "$RUNNER_TEMP/solc/src" && echo 'contract A {}' > "$RUNNER_TEMP/solc/src/A.sol"
+          forge build --root "$RUNNER_TEMP/solc" --use 0.8.28
+      - name: Name the judging code, so that a change of it judges every round again
+        run: echo "CODE=${{ hashFiles('specwright/**/*.py', 'specwright/**/*.sol') }}" >> "$GITHUB_ENV"
+      - name: Allow the evaluator's sandbox (user namespaces are off by default on Ubuntu 24.04)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Tests
+        if: github.event_name == 'pull_request'
+        run: python -m pytest -q
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: live
+          key: live-${{ env.CODE }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: live-${{ env.CODE }}-
+      - name: Read the new rounds from the chain and judge them
+        run: python scripts/check_rounds.py --out live
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always() # a run that stops half-way keeps the rounds it has finished
+        with:
+          path: live
+          key: live-${{ env.CODE }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Build the page
+        run: python scripts/build_page.py live site | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Read the newest rounds again, from nothing, and compare them with the page
+        run: python scripts/check_rounds.py --last 2 --compare site/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && vars.LIVE_PAGE == 'on'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
