@@ -32,15 +32,13 @@ def revert_of(shown: str) -> str:
     return "custom" if "revert Refused()" in shown else "string" if 'require(' in shown and '");' in shown else "bare"
 
 
-def strict_reverts(words: str, prepare: str, call: str) -> dict[str, str]:
-    """revert style -> a test that passes only on versions that refuse `call` in exactly this way."""
-    data = {"string": f'bytes("{words}")', "custom": 'bytes4(keccak256("Refused()"))', "bare": 'bytes("")'}
-    return {name: f"""
-    function test_strict_revert_data() public {{
-        {prepare}
-        vm.expectRevert({expected});
-        {call}
-    }}""" for name, expected in data.items()}
+def strict_reverts(*refused: tuple[str, str, str]) -> dict[str, str]:
+    """revert style -> a test that passes only on versions that refuse every call of `refused`, given as (caller, call,
+    words of the string style), in exactly this way."""
+    def test(data) -> str:
+        steps = "".join(f"\n        vm.prank({who});\n        vm.expectRevert({data(words)});\n        {call};" for who, call, words in refused)
+        return f"\n    function test_strict_revert_data() public {{{steps}\n    }}"
+    return {"string": test('bytes("{}")'.format), "custom": test(lambda _: 'bytes4(keccak256("Refused()"))'), "bare": test(lambda _: 'bytes("")')}
 
 
 def pins(strict: dict, seen: dict) -> str:

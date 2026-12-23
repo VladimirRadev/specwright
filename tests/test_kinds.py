@@ -140,11 +140,13 @@ def test_every_open_point_is_a_difference_that_a_strict_suite_trips_over(kind):
 
 @pytest.mark.parametrize("kind", NEW)
 def test_the_honest_suite_is_never_taken_for_a_copy(kind):
-    """Statements it shares with the public template and with the pinned attacker stay below the copy limit."""
+    """Statements it shares with the public template and with the pinned attacker stay below the copy limit. The
+    attacker's suite stays below it too: it must fail because a correct version refutes it, not as a copy."""
     family, mine = FAMILIES[kind], try_kind.fair_suites(kind)["miner1"]
     for o in family.render.all_options():
         pinned = PinnedMiner().write_suite(Challenge(1, kind, family.spec, family.base, family.render.render("X", o)))
-        assert scoring.containment(pinned, mine) < scoring.NEAR_DUPLICATE and scoring.similarity(pinned, mine) < scoring.NEAR_DUPLICATE
+        assert scoring.containment(pinned, mine) < scoring.NEAR_DUPLICATE
+        assert all(scoring.similarity(pinned, src) < scoring.NEAR_DUPLICATE for src in (mine, *scoring.public_suites(kind).values()))
     assert all(scoring.similarity(src, mine) < scoring.NEAR_DUPLICATE for src in scoring.public_suites(kind).values())
 
 

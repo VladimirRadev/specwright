@@ -108,7 +108,7 @@ EXTENDED_RULES = [
 
 # Option of render.Options -> value -> a test that only versions with this value pass. The spec leaves all of them open.
 STRICT = {
-    "revert": style.strict_reverts("Plan: not earned", "vm.prank(ALICE);", "t.claim(1);"),
+    "revert": style.strict_reverts(("ALICE", "t.claim(3)", "Plan: not earned"), ("CAROL", "t.claim(4)", "Plan: worker"), ("CAROL", "t.stop()", "Plan: employer")),
     "events": {True: """
     event Claimed(uint256 amount);
     function test_strict_event() public {
@@ -122,6 +122,7 @@ STRICT = {
     function test_strict_zero_is_accepted() public {
         vm.prank(ALICE);
         t.claim(0);
+        assert(t.paid() == 0 && coin.balanceOf(ALICE) == 0);
     }""", False: """
     function test_strict_zero_is_refused() public {
         vm.prank(ALICE);
@@ -130,12 +131,12 @@ STRICT = {
     }"""},
     "late_stop_ok": {True: """
     function test_strict_a_late_stop_is_accepted() public {
-        vm.warp(START + YEAR);
+        vm.warp(START + YEAR + 5 days);
         t.stop();
-        assert(coin.balanceOf(address(t)) == TOTAL);
+        assert(coin.balanceOf(address(t)) == TOTAL && coin.balanceOf(address(this)) == 0);
     }""", False: """
     function test_strict_a_late_stop_is_refused() public {
-        vm.warp(START + YEAR);
+        vm.warp(START + YEAR + 5 days);
         vm.expectRevert();
         t.stop();
     }"""},

@@ -150,7 +150,7 @@ EXTENDED_RULES = [
 
 # Option of render.Options -> value -> a test that only versions with this value pass. The spec leaves all of them open.
 STRICT = {
-    "revert": style.strict_reverts("Pool: gold", "vm.prank(ALICE);", "t.withdraw(1);"),
+    "revert": style.strict_reverts(("ALICE", "t.withdraw(3)", "Pool: gold"), ("BOB", "t.borrow(4)", "Pool: limit"), ("CAROL", "t.collect(5)", "Pool: lender")),
     "events": {True: """
     event Deposited(address indexed who, uint256 amount);
     function test_strict_event() public {
