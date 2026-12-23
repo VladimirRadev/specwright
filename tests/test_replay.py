@@ -189,12 +189,12 @@ def test_page_does_not_hide_a_paid_cheater_a_pause_or_a_stop(tmp_path):
 
 def test_page_and_table_name_the_kind_of_every_round_and_count_only_what_ran(tmp_path):
     data = made_up()
-    assert "There is one kind of program so far: a token" in page(data, tmp_path)
+    assert "There is one kind of program so far: a token" in page(data, tmp_path) and "kind of program changes" not in page(data, tmp_path)
     data["rounds"][1]["kind"] = data["rounds"][4]["kind"] = "lending"
     data["rounds"][2] |= {"kind": None, "rejected": "owner files do not match", "entries": {}}
     data["rounds"][4]["entries"][HOTKEY["miner1"]]["score"] = 0.9  # more points than the token rounds ever gave
     text = page(data, tmp_path)
-    assert "Two kinds of programs so far: a token (3 rounds) and a lending pool (2 rounds)." in text
+    assert "Two kinds of programs so far: a token (3 rounds) and a lending pool (2 rounds)." in text and "kind of program changes" in text
     head, rows = check_rounds.table(data)
     assert [r[head.index("kind")] for r in rows] == ["token", "lending pool", "", "token", "lending pool", "token"]
     assert check_rounds.compare(text, data) == (6, [])

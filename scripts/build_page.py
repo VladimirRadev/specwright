@@ -180,7 +180,9 @@ def build(data: dict, template: str, evidence: Path) -> str:
     shown = {"rounds": small, "who": [name for name, _ in WHO.values()], "from": start, "to": end, "read": end, "explorer": EXPLORER}
     logo = base64.b64encode((ROOT / "docs/logo.png").read_bytes()).decode()
     return Template(template).substitute(
-        headline=escape(title), kinds=escape(kinds(rounds)), logo=f"data:image/png;base64,{logo}", netuid=data["netuid"],
+        headline=escape(title), kinds=escape(kinds(rounds)),
+        jumps=" The kind of program changes from round to round, and with it how much can be earned." if len({word(r) for r in rounds} - {""}) > 1 else "",
+        logo=f"data:image/png;base64,{logo}", netuid=data["netuid"],
         last_round=rounds[-1]["round"], last_closed=utc(rounds[-1]["closed_time"]), last_time=rounds[-1]["closed_time"],
         first_day=time.strftime("%d %B", time.gmtime(start)).lstrip("0"), now=now, read=utc(end), read_time=end,
         axis=axis, rows="\n".join(rows) + off, gap_text=gap_text, table=html_table,
