@@ -14,8 +14,8 @@ Track 1 (Build a Subnet).
 
 **Live on Bittensor testnet as NetUID 698** (registered 9 Dec 2026). An owner, two validators, an honest
 miner and four attack miners run on one computer of ours; when it stops, the subnet pauses ([pauses](#pauses)). In every
-scored round so far the honest miner is the only registered miner with a score, and each attacker scores 0 for the reason
-the mechanism predicts. See [Live testnet](#live-testnet-netuid-698), or
+scored round in which the miners took part the honest one is the only one with a score, and each attacker scores 0 for the
+reason the mechanism predicts. See [Live testnet](#live-testnet-netuid-698), or
 [check every round yourself](#check-it-yourself) with one command and no key.
 
 **Pitch deck (9 slides, PDF):** [docs/specwright-pitch-deck.pdf](docs/specwright-pitch-deck.pdf): problem, buyers, mechanism,
@@ -80,16 +80,17 @@ the owner hotkey's validator are in `evidence/testnet-698/ownerval/` and fill th
 | sybil | attacker | 185 | 0 | 0.000 | - |
 | fingerprint | attacker | 185 | 0 | 0.000 | - |
 
-In 6 scored rounds (31, 57, 75, 81, 123, 126) no miner revealed a suite, because the host was off or asleep; they are left out of the table.
+In 6 scored rounds (31, 57, 75, 81, 123, 126) no miner revealed a suite; the neurons stopped before the reveal, and a pause follows each of these rounds. They are left out of the table for the miners.
 
 <!-- end of results -->
 
 Why rounds are missing or rejected: a validator bug dropped a round when the owner posted the next one before the
 validator's first poll after the reveal window (fixed on 11 Dec; regression tests in `tests/test_neurons.py`), and round 20
-also started 515 blocks late after a restart. In rounds 32-33 slow testnet blocks let the hidden set open before the
+also started 513 blocks after the end of round 19, after a restart. In rounds 32-33 slow testnet blocks let the hidden set open before the
 deadline block, so the validators refused both (fixed on 11 Dec by a larger timelock margin). In round 68 the two
 validators disagree on how many mutants two suites catch and on whether one attacker revealed: most likely forge runs
-and one download timed out on a busy host, and an unfinished run counts as "not caught". No attacker scored in either.
+and one download ran out of time on a busy host. When a suite's 240 seconds are used up, the mutants it was not yet run
+on count as not caught (since 23 Dec the reports mark such a result with `timed_out`). No attacker scored in either.
 
 A replay of all 200 rounds from public data alone ([how](#check-it-yourself), 23 Dec) gives the same score and the same
 reason as the validator's report in 1,319 of 1,323 entries; the other four are all in round 68. It also scores the seven
@@ -98,18 +99,23 @@ rounds without a report: miner1 is valid there and every attacker scores 0.
 **Incentive on chain** (11 Dec 2026, block 8,636,290): both weight rows give miner1 100%
 (`btcli query weights --netuid 698 --network test --json` printed `{"0":{"2":1.0},"1":{"2":1.0}}`), and the
 metagraph shows miner1 (UID 2) with consensus 1.0 and **incentive 1.0**; the four attacker hotkeys have incentive 0
-(`evidence/testnet-698/metagraph.txt`, read at block 8,638,584). Miner1's incentive first turned non-zero at block
-8,627,159 on 10 Dec. All seven hotkeys belong to one coldkey, the subnet owner's, and the chain burns the incentive of the
+(`evidence/testnet-698/metagraph.txt`, read again at block 8,720,741). Miner1's incentive first turned non-zero at block
+8,627,157 on 10 Dec. All seven hotkeys belong to one coldkey, the subnet owner's, and the chain burns the incentive of the
 owner's own hotkeys: the 1.0 shows whom Yuma consensus pays, but miner1's balance stays 0.
 
 ### Pauses
 
 The rounds are only as steady as the computer they run on. The chain's own record of rounds 1-200 shows 8 pauses of
 more than 30 minutes, 22,781 of 95,262 blocks (24%, about 76 of 318 hours); the longest are 9,447 blocks from
-12 December and 7,220 blocks from 18 December. The last one, on 22 December, was not a fault of the neurons: a command for another project on the same computer (`pkill -f <name> -n`, which on macOS reads `-n` as a
-second pattern and so matched `--network` and `--netuid`) stopped all eight processes at once. A guard now starts a
-stopped neuron again within ten minutes. After six of the eight pauses the chain paid no miner at all for one to six
-rounds; with the first four rounds that makes 23 of 198 rounds without pay for miner1, and none with pay for an attacker.
+12 December and 7,220 blocks from 18 December. The last one, on 22 December, was not a fault of the neurons: a command
+for another project on the same computer (`pkill -f <name> -n`, which on macOS reads `-n` as a second pattern and so
+matched `--network` and `--netuid`) stopped all eight processes at once. A guard now starts a stopped neuron again within
+ten minutes.
+
+**What a pause costs.** A miner that misses a round gets 0 for it. In six of the pauses this pulled miner1's moving average
+just below the better public suite (after round 31: 0.3413 against 0.3418), and then the rule gives all weight to the owner
+hotkey, whose share the chain burns. At the end of 176 of the 200 rounds miner1 held 100% of the miners' incentive, at the end
+of 20 the owner hotkey did, at the end of the first 4 nobody, and never an attacker.
 
 ### Check it yourself
 
@@ -120,12 +126,14 @@ python scripts/check_rounds.py --last 5    # round 1 and the newest five; withou
 
 No key, wallet or account. The command walks the owner's commitments back through the public chain's history, downloads
 the challenge, the hidden set and every revealed suite, checks them against the hashes on chain, runs the validator's code
-again and prints one line per round: every score, and the share of the miners' pay that the chain gave at that time. It needs
-Linux or macOS, Foundry 1.10.0 (`foundryup --install v1.10.0`) and solc 0.8.28 (`forge build --use 0.8.28` in any
-Foundry project downloads it, or set `SW_SOLC`).
+again and prints one line per round: every score, and who held the miners' incentive on chain when the round closed. All 200
+rounds took 37 minutes on an M4 Max. It needs Linux or macOS, Foundry 1.10.0 (`foundryup --install v1.10.0`) and solc 0.8.28
+(`forge build --use 0.8.28` in any Foundry project downloads it, or set `SW_SOLC`). Ubuntu 24.04 blocks the sandbox's user
+namespaces by default: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` allows them until the next restart.
 
 `.github/workflows/live.yml` runs the same command on GitHub's machines and builds a page from it (`scripts/build_page.py`).
-`--compare <page>` checks a page against the chain, and the workflow does so for the newest rounds of every page it builds.
+`--compare <page>` checks a page against the chain, and the workflow does so for round 1 and the two newest rounds of every
+page it builds.
 `--out DIR` also writes `state.json`, which is a validator's state file: a new validator should start from it
 (see [Notes and limits](#notes-and-limits)).
 
@@ -157,7 +165,7 @@ active after the chain's 7,200-block cooldown; the chain's `ChildKeys` storage s
 same scores.
 
 **Operating it.** `scripts/testnet.sh start | stop | restart | status | snapshot`. Each neuron is a detached process
-(`setsid nohup`) that logs to `~/.cache/specwright-testnet/logs/`; `status` prints the processes and the metagraph;
+(`nohup`, on Linux with `setsid`) that logs to `~/.cache/specwright-testnet/logs/`; `status` prints the processes and the metagraph;
 `snapshot` copies both validators' round reports into `evidence/testnet-698/`. A user crontab line
 (`scripts/testnet.sh cron` prints it) starts the neurons again after the machine restarts. Registration on subnet 698
 burns the chain's floating cost (τ0.0005 at the floor, half-life 360 blocks).
@@ -175,7 +183,7 @@ mutants. The differences:
 | Credit | each miner's own kill ratio | each mutant is one point **split** among the suites that kill it; identical results count once |
 | Pay rule | a transform of the miner's score | squared margin over two public baseline suites, so copying them earns 0 |
 | Copying | AST plagiarism check | hotkey-bound commitments before the deadline, result dedupe, replay check against earlier rounds |
-| Sandbox | none (its README lists this as a critical mainnet blocker) | every forge run in a network-less user namespace with resource limits, after a static check on solc's syntax tree |
+| Sandbox | none (its README lists this as a critical mainnet blocker) | every forge run without network and with resource limits (a user namespace on Linux, `sandbox-exec` on macOS), after a static check on solc's syntax tree |
 
 Two other Track 1 projects in this hackathon also use Foundry: **AuditMesh** pays for exploits and patches of mutated
 vulnerable contracts, and **GasForge** pays for cheaper bytecode. Specwright pays for specifications: tests that encode
@@ -192,7 +200,7 @@ hotkeys; no dev key and no sudo.
    plus up to 18 mutants. A mutant is kept only if the owner's **private answer suite** kills it. That suite is
    not in this repository; only its SHA-256 is (`specwright/families/erc20/private_answer.sha256`), and the
    pack builder refuses a file with another hash. The hidden set is sealed with the drand timelock to the round
-   at the deadline block's expected time plus 60 seconds. The owner publishes `round<N>-challenge.json` and
+   at the deadline block's expected time plus 300 seconds. The owner publishes `round<N>-challenge.json` and
    `round<N>-hidden.tle` at its base URL and commits on chain
    `swp1:<round>:<deadline block>:<reveal end block>:<sha256 challenge>:<sha256 sealed set>:<base URL>`.
 2. **Miners.** Write a suite from the public challenge and commit, before the deadline block,
@@ -343,7 +351,8 @@ round"); the validator keeps the scored round and retries the weight call on the
 
 ## Notes and limits
 
-- All miners on subnet 698 are ours, the attackers included. Nobody from outside has attacked it yet.
+- All miners on subnet 698 are ours, the attackers included. Nobody from outside has attacked it yet. Miner1 is a fixed
+  template: it handed in the same suite in all 200 rounds. It shows that the scoring works, not how good miners can get.
 - A validator recognises a copied suite by its memory of earlier rounds. One that starts with an empty memory sees
   the honest miner and its copy on a second hotkey as equals and pays whichever committed first; the copy still adds
   nothing to what the pair earns together. Such a validator should start from the `state.json` that
@@ -353,8 +362,8 @@ round"); the validator keeps the scored round and retries the weight call on the
 - The owner is trusted not to leak the hidden set or the private answer suite before a deadline. The timelock,
   the on-chain hashes and the first-seen deadline stop the owner from changing a round after the fact, not from
   telling a friend.
-- The sandbox is a user and network namespace with resource limits, not a container; it does not hide the
-  file system. What keeps a suite from reading files or the environment is the static check (no cheat codes
+- The sandbox is a user and network namespace (on macOS a `sandbox-exec` profile) with resource limits, not a container;
+  it does not hide the file system. What keeps a suite from reading files or the environment is the static check (no cheat codes
   outside the allow-list, `ffi = false`). Production validators should also run the evaluator in a container
   without network.
 - Gas: `gasleft()` and gas call options are rejected, but a test that runs out of its 30M gas still fails, so a
