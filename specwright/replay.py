@@ -3,6 +3,8 @@ the files from the published gists (checked against the hashes on chain), the sc
 code. No key, no local state of the operator, nothing sent by the operator's machine."""
 from __future__ import annotations
 
+import copy
+import re
 import time
 from types import SimpleNamespace
 
@@ -34,13 +36,15 @@ class Replay(Validator):
         self.live, self.state, self.pause = chain, state or ValidatorState.new(), pause
 
     def fetch(self, url: str) -> bytes:
-        """A file that does not exist counts against its author. A server that does not answer must not: retry,
-        then stop the replay instead of recording a zero."""
+        """A file that does not exist or an address that makes no sense counts against its author. A server that
+        is busy or silent must not: retry, then stop the replay instead of recording a zero."""
         for attempt in range(4):
             try:
                 return super().fetch(url)
             except protocol.FetchError as e:
-                if not str(e).startswith("fetch failed") or "HTTP Error 404" in str(e):
+                code = re.search(r"HTTP Error (\d+)", str(e))
+                refused = code and int(code[1]) < 500 and code[1] not in ("403", "408", "429")
+                if refused or not str(e).startswith("fetch failed"):
                     raise
                 error = e
                 time.sleep(self.pause * 2 ** attempt)
@@ -49,21 +53,28 @@ class Replay(Validator):
     def round(self, opened: int, info: protocol.PackInfo) -> dict:
         hotkeys = self.live.hotkeys()
         # shortcut: UIDs as of today; right while the subnet has free UIDs (7 of 256 used), so none is reused
-        pay = dict(zip(hotkeys, self.live.incentives(info.reveal_end)))
+        pay = {h: round(share, 6) for h, share in zip(hotkeys, self.live.incentives(info.reveal_end)) if share}
         blocks = {"opened": opened, "deadline": info.deadline, "closed": info.reveal_end}
         times = {name: int(self.live.timestamp(block)) for name, block in blocks.items()}
         self.chain = AsOf(self.live, info.reveal_end + 1)
-        report = self.score(self.state, info, self.live.owner_hotkey(), hotkeys)
-        self.state.last_round = info.round
+        owner = self.live.owner_hotkey()
+        for _ in range(3):  # a run that was cut off may be the fault of this computer: judge the round again
+            state = copy.deepcopy(self.state)
+            report = self.score(state, info, owner, hotkeys)
+            if not any(rec.get("timed_out") for rec in report.values()):
+                break
+        state.last_round = info.round
+        self.state = state
         entries = {}
         for who, rec in report.items():
             if who == "round rejected" or rec["reason"] == "no commitment":
                 continue
-            entries[who] = {k: rec[k] for k in ("score", "reason", "kills", "mutants") if k in rec}
-            if who in pay:
+            entries[who] = {k: rec[k] for k in ("score", "reason", "kills", "mutants", "timed_out") if k in rec}
+            if who in hotkeys:
                 block, text = self.chain.seen[who]
-                entries[who] |= {"block": block, "commitment": text, "pay": round(pay[who], 6)}
+                entries[who] |= {"block": block, "commitment": text}
         return {"round": info.round, "rejected": report.get("round rejected", {}).get("reason"), "entries": entries,
+                "pay": pay,  # hotkey -> share of the miners' pay on chain when the round closed; missing = 0
                 "commitment": protocol.format_pack_commitment(info),
                 **{f"{name}_block": block for name, block in blocks.items()},
                 **{f"{name}_time": t for name, t in times.items()}}

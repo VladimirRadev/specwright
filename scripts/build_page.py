@@ -16,7 +16,7 @@ from pathlib import Path
 from string import Template
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_rounds import ROOT, cell, names, table, utc  # noqa: E402  (also puts the repository on sys.path)
+from check_rounds import MINERS, ROOT, cell, headline, names, table, utc  # noqa: E402  (also puts the repository on sys.path)
 
 from specwright.protocol import parse_pack_commitment  # noqa: E402
 from specwright.replay import played  # noqa: E402
@@ -29,7 +29,7 @@ WHO = {
     "pinned": ("The parrot", "Repeats the one example it was shown, not the rule behind it."),
     "fingerprint": ("The peeker", "Looks inside the program instead of testing it."),
 }
-CHEATERS = [role for role in WHO if role != "miner1"]
+CHEATERS = MINERS[1:]
 WHY = (  # start of a validator's reason -> plain words
     ("replay of public", "copied: this answer has been public from the start"),
     ("replay of", "copied: another participant handed this in earlier"),
@@ -52,9 +52,10 @@ TOP = 0.42  # points at the upper edge of a row
 
 
 def why(entry: dict) -> str:
+    late = " (stopped at the time limit)" if entry.get("timed_out") else ""
     if entry["reason"].startswith("valid"):
-        return f"caught {entry['kills']} of {entry['mutants']} hidden bugs, no false alarm"
-    return next((plain for start, plain in WHY if entry["reason"].startswith(start)), entry["reason"])
+        return f"caught {entry['kills']} of {entry['mutants']} hidden bugs, no false alarm{late}"
+    return next((plain for start, plain in WHY if entry["reason"].startswith(start)), entry["reason"]) + late
 
 
 def span(seconds: float) -> str:
@@ -91,14 +92,6 @@ def recorded_agreement(data: dict, folder: Path) -> tuple[int, list[int]]:
             if cell(then, h) != cell(r, h):
                 differ.append(r["round"])
     return total, differ
-
-
-def headline(data: dict) -> str:
-    hotkeys = {n: h for h, n in names().items()}
-    tries = [r["entries"][hotkeys[c]] for r in data["rounds"] for c in CHEATERS if played(r["entries"].get(hotkeys[c]))]
-    paid = sum(1 for e in tries if e["score"] or e.get("pay"))
-    return (f"Four kinds of cheaters have tried {len(tries):,} times. "
-            + ("They earned zero." if not paid else f"{paid:,} of these tries earned something."))
 
 
 def build(data: dict, template: str, evidence: Path) -> str:
@@ -146,39 +139,47 @@ def build(data: dict, template: str, evidence: Path) -> str:
         now = f'<b class="alarm">Now: nothing is running</b>, for {span(end - rounds[-1]["closed_time"])}'
     lost = sum(b - a for _, a, b in gaps)
     thrown = [r["round"] for r in rounds if r["rejected"]]
-    absent = [r["round"] for r in rounds if not r["rejected"] and not played(r["entries"].get(hotkeys["miner1"]))]
+    early = all(r["rejected"].startswith("hidden set was decryptable") for r in rounds if r["rejected"])
+    absent = [r["round"] for r in rounds if not r["rejected"] and not any(played(r["entries"].get(hotkeys[w])) for w in WHO)]
     gap_text = (f"The subnet runs on one computer of ours. In {span(end - start)} it stood still {len(gaps)} times, {span(lost)} in all "
                 f"({lost / (end - start):.0%} of the time)."
                 + (f" In {len(absent)} rounds ({', '.join(map(str, absent))}) nobody handed in an answer." if absent else "")
-                + (f" The judging code threw out {len(thrown)} rounds ({', '.join(map(str, thrown))}), because their hidden versions could be opened before the deadline." if thrown else ""))
+                + (f" The judging code threw out {len(thrown)} rounds ({', '.join(map(str, thrown))}), "
+                   f"because their {'hidden versions could be opened before the deadline' if early else 'files broke the rules'}."
+                   if thrown else ""))
     total, differ = recorded_agreement(data, evidence)
     apart = f" The other {len(differ)} are in round {', '.join(map(str, sorted(set(differ))))}." if differ else ""
-    pay = [{h: r["entries"].get(hotkeys[h], {}).get("pay", 0.0) for h in WHO} for r in rounds if r["entries"]]
-    full = sum(1 for p in pay if p["miner1"] == 1.0)
-    nobody = sum(1 for p in pay if not any(p.values()))
-    cheated = sum(1 for p in pay if any(p[c] for c in CHEATERS))
-
+    share = lambda r, *who: sum(r["pay"].get(hotkeys[w], 0.0) for w in who)  # noqa: E731
+    full = sum(1 for r in rounds if share(r, "miner1") > 0.999)
+    burned = sum(1 for r in rounds if share(r, "owner") > 0.999)
+    unpaid = sum(1 for r in rounds if not r["pay"])
+    cheated = sum(1 for r in rounds if share(r, *CHEATERS))
+    public = [r["entries"]["public answer suite"]["score"] for r in rounds
+              if played(r["entries"].get(hotkeys["miner1"])) and "public answer suite" in r["entries"]]
     who = [hotkeys[role] for role in WHO]
     small = [{"n": r["round"], "o": r["opened_time"], "c": r["closed_time"], "b": r["opened_block"], "x": r["rejected"],
               "u": parse_pack_commitment(r["commitment"]).base_url + f"/round{r['round']}",
               "e": [(e := r["entries"].get(h)) and {"s": e["score"], "t": why(e), "b": e.get("block"), "f": e["commitment"].split(":")[2], "u": url_of(e) if played(e) else None}
                     for h in who]} for r in rounds]
     head, body = table(data)
+    title = headline([dict(zip(head, row)) for row in body])
     html_table = ('<table id="rounds"><thead><tr>' + "".join(f"<th>{escape(c)}</th>" for c in head) + "</tr></thead><tbody>"
                   + "\n".join("<tr>" + "".join(f"<td>{escape(c)}</td>" for c in row) + "</tr>" for row in reversed(body)) + "</tbody></table>")
     shown = {"rounds": small, "who": [name for name, _ in WHO.values()], "from": start, "to": end, "read": end, "explorer": EXPLORER}
     logo = base64.b64encode((ROOT / "docs/logo.png").read_bytes()).decode()
     return Template(template).substitute(
-        headline=escape(headline(data)), logo=f"data:image/png;base64,{logo}", netuid=data["netuid"],
+        headline=escape(title), logo=f"data:image/png;base64,{logo}", netuid=data["netuid"],
         last_round=rounds[-1]["round"], last_closed=utc(rounds[-1]["closed_time"]), last_time=rounds[-1]["closed_time"],
         first_day=time.strftime("%d %B", time.gmtime(start)).lstrip("0"), now=now, read=utc(end), read_time=end,
         axis=axis, rows="\n".join(rows) + off, gap_text=gap_text, table=html_table,
         gaps="\n".join(f"<tr class='keep'><td>{utc(a)}</td><td>{utc(b)}</td><td>{span(b - a)}</td>"
                        f"<td>{escape(CAUSES.get(n, 'Not recorded.'))}</td></tr>" for n, a, b in reversed(gaps)),
         recorded=(f"Our judge wrote down {total:,} results while the rounds ran; {total - len(differ):,} of them are the same as here.{apart}" if total else ""),
-        paid=(f"In {full} of {len(pay)} rounds it gave the fair one 100% of the participants' pay"
-              + (f", in {nobody} it paid nobody (at the start and after pauses)" if nobody else "") + ". "
-              + ("No cheater got any in any round." if not cheated else f"In {cheated} rounds a cheater got some.")),
+        paid=(f"At the end of {full} of {len(rounds)} rounds the whole pay of the participants went to the fair one. In {burned} it went to our "
+              "own key, where the chain destroys it: the rules do that when nobody is better than the public answer over the last rounds, "
+              f"and after a pause the fair one's average had dropped. In {unpaid} the chain paid nobody. "
+              + ("No cheater was paid in any round." if not cheated else f"In {cheated} rounds a cheater was paid.")),
+        public=f"{sum(public) / max(1, len(public)):.2f}",
         data=json.dumps(shown, separators=(",", ":")).replace("<", "\\u003c"))
 
 
@@ -189,7 +190,8 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "index.html").write_text(page)
     (out / "data.json").write_text(json.dumps(data))
-    print(headline(data))
+    head, rows = table(data)
+    print(headline([dict(zip(head, row)) for row in rows]))
 
 
 if __name__ == "__main__":

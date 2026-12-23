@@ -115,13 +115,13 @@ $gaps
 <h2>Where the numbers come from</h2>
 <ul>
 <li>A timer on GitHub reads the public Bittensor test chain (subnet $netuid) about twice an hour and builds this page. Our own computer publishes the participants' answers, but no result on this page comes from it.</li>
-<li>Before the deadline of a round every participant writes the fingerprint (SHA-256) of its answer on the chain. The answer is published after the deadline. A changed answer would no longer match its fingerprint.</li>
+<li>Before the deadline of a round every participant writes a fingerprint on the chain: the SHA-256 of its key, the round number, a random number and its answer. The answer and the random number are published after the deadline. A changed answer would no longer match its fingerprint; the command below checks that.</li>
 <li>GitHub then judges every answer again with the <a href="https://github.com/VladimirRadev/specwright/blob/main/specwright/validator.py">published judging code</a>. The points here are that second result. $recorded</li>
 <li>The chain keeps its own account. $paid</li>
 </ul>
 
 <h2>Check it yourself</h2>
-<p>One command, no key, no account. It needs Linux or macOS, Python 3.12, and Foundry 1.10.0 with solc 0.8.28.</p>
+<p>One command, no key, no account. It needs Linux or macOS, Python 3.12, and Foundry 1.10.0 with solc 0.8.28. The <a href="https://github.com/VladimirRadev/specwright#check-it-yourself">README</a> says how to get them.</p>
 <pre>git clone https://github.com/VladimirRadev/specwright &amp;&amp; cd specwright
 pip install bittensor==11.3.7
 python scripts/check_rounds.py --last 5     # leave out --last 5 to check every round, about 11 seconds each</pre>
@@ -129,7 +129,8 @@ python scripts/check_rounds.py --last 5     # leave out --last 5 to check every 
 <h2>What this does not prove</h2>
 <ul>
 <li>These are our own four cheaters. Nobody from outside has attacked the subnet yet.</li>
-<li>It is a test network: its coins are worth nothing. Because one owner holds the subnet and all participants, the chain destroys the honest participant's pay instead of handing it over.</li>
+<li>The fair one is a simple program of ours, not a strong competitor. The answer that anyone can download would earn $public points a round next to it, and only what lies above that is paid.</li>
+<li>It is a test network: its coins are worth nothing. Because one owner holds the subnet and all participants, the chain destroys the fair one's pay too instead of handing it over.</li>
 <li>The file host always shows the newest version of a file. The fingerprint on the chain is what fixes its content.</li>
 <li>There is one kind of program so far: a token contract.</li>
 </ul>
@@ -167,7 +168,7 @@ function show(i) {
     return tr;
   }));
   const task = byId('task');
-  task.replaceChildren('The task of this round: ', link('block ' + r.b.toLocaleString('en'), D.explorer + r.b), ', ', link('description', r.u + '-challenge.json'), ', ', link('hidden versions', r.u + '-hidden.tle'), ' (locked until the deadline). In the block, open a line named commitments.setCommitment: it holds the fingerprint shown here and the address of the file.');
+  task.replaceChildren('The task of this round: ', link('block ' + r.b.toLocaleString('en'), D.explorer + r.b), ', ', link('description', r.u + '-challenge.json'), ', ', link('hidden versions', r.u + '-hidden.tle'), r.x ? '. In the block, open' : ' (locked until the deadline). In the block, open a line named commitments.setCommitment: it holds the fingerprint shown here and the address of the file.');
   mark(r);
 }
 

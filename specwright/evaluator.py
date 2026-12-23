@@ -187,6 +187,7 @@ class SuiteRun:
     error: str | None = None                     # rejection, compile failure or timeout; None if it ran
     passed: dict[str, bool] = field(default_factory=dict)  # variant id -> every test passed
     false_alarm: bool = False                    # failed on a correct reference (the run stopped there)
+    timed_out: bool = False                      # a run hit its time limit or was never started for lack of time
 
 
 class Workspace:
@@ -243,7 +244,7 @@ class Workspace:
             try:
                 build = self._forge(["build", "--quiet"], timeout=BUILD_SECONDS)
             except subprocess.TimeoutExpired:
-                return SuiteRun(error="build timed out")
+                return SuiteRun(error="build timed out", timed_out=True)
             if build.returncode != 0:
                 return SuiteRun(error="does not compile")
             try:
@@ -256,8 +257,11 @@ class Workspace:
             for vid in self.ids:
                 left = deadline - time.monotonic()
                 if left <= 0:
+                    run.timed_out = True
                     break  # budget spent: unrun references count as failed, unrun mutants as not caught
-                run.passed[vid] = self._passes(vid, min(PER_RUN_SECONDS, left))
+                passed = self._passes(vid, min(PER_RUN_SECONDS, left))
+                run.timed_out |= passed is None
+                run.passed[vid] = bool(passed)
                 if not run.passed[vid] and vid in self.refs:
                     run.false_alarm = True
                     break
@@ -266,11 +270,11 @@ class Workspace:
             path.unlink(missing_ok=True)
             shutil.rmtree(self.dir / "out" / "Suite.t.sol", ignore_errors=True)
 
-    def _passes(self, vid: str, timeout: float) -> bool:
+    def _passes(self, vid: str, timeout: float) -> bool | None:
         try:
             res = self._forge(["test", "--match-contract", "^Suite$", "--json"], variant=vid, timeout=timeout)
         except subprocess.TimeoutExpired:
-            return False  # a timeout counts as a failing run
+            return None  # a timeout counts as a failing run
         try:
             results = [r for suite in json.loads(res.stdout).values() for r in suite["test_results"].values()]
         except (json.JSONDecodeError, KeyError, AttributeError):

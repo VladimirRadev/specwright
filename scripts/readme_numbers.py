@@ -46,8 +46,8 @@ def block() -> str:
         full = sum(1 for e in judged if e.get("mutants") and e["kills"] == e["mutants"])
         lines.append(f"| {who} | {role} | {len(judged)} | {sum(1 for e in judged if e['score'] > 0)} | "
                      f"{sum(e['score'] for e in judged) / len(judged):.3f} | {f'{full} of {len(judged)}' if role != 'attacker' else '-'} |")
-    lines += ["", f"In {len(silent)} scored rounds ({ranges(silent)}) no miner revealed a suite, because the host was off or asleep; "
-              "they are left out of the table.", "", END]
+    lines += ["", f"In {len(silent)} scored rounds ({ranges(silent)}) no miner revealed a suite; the neurons stopped before the reveal, and a "
+              "pause follows each of these rounds. They are left out of the table for the miners.", "", END]
     return "\n".join(lines)
 
 

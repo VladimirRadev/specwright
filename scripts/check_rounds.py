@@ -27,6 +27,8 @@ sys.path.insert(0, str(ROOT))
 NAMES = ROOT / "evidence/testnet-698/names.json"
 ROUND_1_DEADLINE = 8625726  # block; the owner's commitment of round 1 stands in the chain's state there
 MINERS = ("miner1", "copier", "sybil", "pinned", "fingerprint")
+PAY = ("pay: miner1", "pay: owner (burned)", "pay: attackers", "pay: others")
+ABSENT = "did not take part"
 
 
 def names() -> dict[str, str]:
@@ -43,14 +45,15 @@ def cell(rec: dict, who: str) -> str:
     if rec["rejected"]:
         return "round thrown out"
     if e is None:
-        return "did not take part"
+        return ABSENT
     if e["reason"] == "not revealed":
         return "handed in nothing"
+    late = " (timed out)" if e.get("timed_out") else ""
     if e["reason"].startswith("valid"):
-        return f"{e['score']:.3f} {e['kills']}/{e['mutants']}"
+        return f"{e['score']:.3f} {e['kills']}/{e['mutants']}{late}"
     kind = next((short for start, short in (("replay", "copy"), ("same results", "copy"), ("false alarm", "false alarm"),
                                             ("static check", "forbidden")) if e["reason"].startswith(start)), e["reason"])
-    return f"{e['score']:.3f} {kind}"
+    return f"{e['score']:.3f} {kind}{late}"
 
 
 def table(data: dict) -> tuple[list[str], list[list[str]]]:
@@ -59,53 +62,80 @@ def table(data: dict) -> tuple[list[str], list[list[str]]]:
     by_name = {n: h for h, n in known.items()}
     strangers = sorted({h for r in data["rounds"] for h, e in r["entries"].items() if "block" in e} - set(known))
     who = [by_name[m] for m in MINERS] + strangers
-    head = ["round", "closed (UTC)", *MINERS, *(h[:8] for h in strangers), "pay on chain: miner1", "pay: all others"]
+    head = ["round", "closed (UTC)", *MINERS, *PAY, *(h[:8] for h in strangers)]
     rows = []
     for r in data["rounds"]:
-        pay = {h: e.get("pay", 0.0) for h, e in r["entries"].items()}
-        paid = ["-", "-"] if not pay else [f"{pay.get(who[0], 0.0):.0%}", f"{sum(pay.values()) - pay.get(who[0], 0.0):.0%}"]
-        rows.append([str(r["round"]), utc(r["closed_time"]), *(cell(r, h) for h in who), *paid])
+        groups = [("miner1",), ("owner",), MINERS[1:]]
+        pay = [sum(r["pay"].get(by_name[n], 0.0) for n in group) for group in groups]
+        pay.append(sum(share for h, share in r["pay"].items() if known.get(h) not in (*MINERS, "owner")))
+        cells = [cell(r, h) for h in who]
+        rows.append([str(r["round"]), utc(r["closed_time"]), *cells[:len(MINERS)], *(f"{p * 100:.4g}%" for p in pay),
+                     *cells[len(MINERS):]])
     return head, rows
 
 
 class _Page(html.parser.HTMLParser):
-    """Reads the rows of <table id="rounds"> back out of the page a visitor sees."""
+    """What a visitor sees: the headline, the rows of <table id="rounds">, and the time the chain was read."""
 
     def __init__(self, text: str):
         super().__init__()
-        self.rows, self.inside, self.cell = [], False, None
+        self.rows, self.headline, self.inside, self.text = [], "", False, None
         self.feed(text)
+        self.read = json.loads(text.split('<script type="application/json" id="data">')[1].split("</script>")[0])["read"]
 
     def handle_starttag(self, tag, attrs):
         if tag == "table":
             self.inside = dict(attrs).get("id") == "rounds"
         elif self.inside and tag == "tr":
             self.rows.append([])
-        elif self.inside and tag in ("td", "th"):
-            self.cell = ""
+        elif tag == "h1" or self.inside and tag in ("td", "th"):
+            self.text = ""
 
     def handle_data(self, data):
-        if self.cell is not None:
-            self.cell += data
+        if self.text is not None:
+            self.text += data
 
     def handle_endtag(self, tag):
-        if self.inside and tag in ("td", "th"):
-            self.rows[-1].append(" ".join(self.cell.split()))
-            self.cell = None
+        if tag == "h1":
+            self.headline, self.text = " ".join(self.text.split()), None
+        elif self.inside and tag in ("td", "th"):
+            self.rows[-1].append(" ".join(self.text.split()))
+            self.text = None
         elif tag == "table":
             self.inside = False
 
 
-def compare(page: str, head: list[str], rows: list[list[str]]) -> list[str]:
-    """Differences between the page's table and ours. Not differences: rounds that only the page has (not checked
-    here) and rounds that closed after the page was built."""
-    shown = _Page(page).rows
-    if not shown or shown[0] != head:
-        return [f"the page has other columns: {shown[:1]}"]
-    by_round = {r[0]: r for r in shown[1:]}
-    newest = max(map(int, by_round), default=0)
-    return [f"round {r[0]}: page {by_round.get(r[0], 'has no such round')}, chain {r}"
-            for r in rows if int(r[0]) <= newest and by_round.get(r[0]) != r]
+def headline(rows: list[dict[str, str]]) -> str:
+    """Counted from the table: a try is a cell of a cheater with a score, that is, an answer that was judged."""
+    tries = [[r[c] for c in MINERS[1:] if r[c][0].isdigit()] for r in rows]
+    paid = sum(1 for r, t in zip(rows, tries) if r["pay: attackers"] != "0%" or not all(x.startswith("0.000") for x in t))
+    return (f"Four kinds of cheaters have tried {sum(map(len, tries)):,} times. "
+            + ("They earned zero." if not paid else f"In {paid:,} rounds they earned something."))
+
+
+def compare(page: str, data: dict) -> tuple[int, list[str]]:
+    """(rounds compared, differences) between a page and our own replay. A round that closed after the page read the
+    chain is not a difference. The headline must follow from the page's own table."""
+    shown = _Page(page)
+    if len(shown.rows) < 2:
+        return 0, ["the page has no table of rounds"]
+    theirs = [dict(zip(shown.rows[0], row)) for row in shown.rows[1:]]
+    wrong = [] if shown.headline == headline(theirs) else [f"headline: page {shown.headline!r}, its table {headline(theirs)!r}"]
+    by_round, compared = {r["round"]: r for r in theirs}, 0
+    head, rows = table(data)
+    for rec, row in zip(data["rounds"], rows):
+        if rec["closed_time"] >= shown.read:
+            continue
+        compared += 1
+        ours, page_row = dict(zip(head, row)), by_round.get(row[0])
+        if page_row is None:
+            wrong.append(f"round {row[0]}: missing on the page")
+            continue
+        for column in ours | page_row:  # an outsider's column exists only where that outsider took part
+            a, b = page_row.get(column, ABSENT), ours.get(column, ABSENT)
+            if a != b:
+                wrong.append(f"round {row[0]}, {column}: page {a!r}, chain {b!r}")
+    return compared, wrong
 
 
 def replay(out: Path | None, last: int | None, network: str = "test", netuid: int = 698) -> dict:
@@ -170,14 +200,13 @@ def main() -> int:
     head, _ = table({"rounds": []})
     print("  ".join(head))
     data = replay(a.out, a.last)
-    head, rows = table(data)
     if not a.compare:
         return 0
     page = (urllib.request.urlopen(a.compare, timeout=30).read().decode() if a.compare.startswith("https://")
             else Path(a.compare).read_text())
-    wrong = compare(page, head, rows)
-    print("\n".join(wrong) if wrong else f"The page and the chain agree on all {len(rows)} rounds checked.")
-    return 1 if wrong else 0
+    compared, wrong = compare(page, data)
+    print("\n".join(wrong) if wrong else f"The page and the chain agree on all {compared} rounds compared.")
+    return 1 if wrong or not compared else 0
 
 
 if __name__ == "__main__":

@@ -82,10 +82,13 @@ def score_round(state: ValidatorState, pack: Pack, subs: list[Submission], deadl
     runnable = [e for e in eligible if e.hotkey not in replays]
 
     passed: dict[str, dict[str, bool]] = {}
+    slow: list[str] = []
     participants = list(scoring.public_suites().items()) + [(e.hotkey, e.suite) for e in runnable]
     with Workspace(BASE, pack.variants, refs=pack.refs()) as ws:
         for who, src in participants:
             run = ws.run_suite(src)
+            if run.timed_out:
+                slow.append(who)
             if run.error:
                 report[who] = {"score": 0.0, "reason": run.error}
             else:
@@ -102,6 +105,9 @@ def score_round(state: ValidatorState, pack: Pack, subs: list[Submission], deadl
                          else f"valid, catches {rec['kills']}/{rec['mutants']} mutants")
         report[who] = rec
     scoring.remember(state.history, [e for e in runnable if e.hotkey in passed and e.hotkey not in dups], pack.round)
+
+    for who in slow:
+        report[who]["timed_out"] = True  # its result may be due to a slow host
 
     best_public = max(report.get(p, {}).get("score", 0.0) for p in scoring.PUBLIC)
     state.baseline_average = scoring.ema(state.baseline_average, best_public)
