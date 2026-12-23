@@ -6,10 +6,12 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
+from functools import cache
 
 from .families import FAMILIES
 
 NEAR_DUPLICATE = 0.9
+MIN_OWN, OWN_SHARE = 8, 0.75  # a padded copy: see `copied`
 EMA_ALPHA = 0.1
 PUBLIC_TEMPLATE = "public template"
 PUBLIC_ANSWER = "public answer suite"
@@ -50,6 +52,20 @@ def containment(inner: str, outer: str) -> float:
     return len(si & _statements(outer)) / max(1, len(si))
 
 
+@cache
+def _public_statements() -> frozenset[str]:
+    return frozenset(s for kind in FAMILIES for src in public_suites(kind).values() for s in _statements(src))
+
+
+def copied(earlier: str, later: str) -> bool:
+    """Is `later` the text of `earlier` again? Either nearly all statements are the same (Jaccard >= 0.9), or `later` is
+    a padded copy: it contains >= 90% of the statements of `earlier`, among them >= 75% of those that stand in no public
+    suite. There must be at least 8 of those, or a tiny suite of common statements would turn every later one into a copy."""
+    own = _statements(earlier) - _public_statements()
+    return similarity(earlier, later) >= NEAR_DUPLICATE or (
+        len(own) >= MIN_OWN and len(own & _statements(later)) >= OWN_SHARE * len(own) and containment(earlier, later) >= NEAR_DUPLICATE)
+
+
 @dataclass
 class Entry:
     hotkey: str
@@ -65,10 +81,10 @@ def seed_history(history: dict) -> None:
 
 
 def exclusions(entries: list[Entry], history: dict, round_no: int) -> dict[str, str]:
-    """Replays: a suite that matches (Jaccard >= 0.9) a public suite or a suite another hotkey published in an
-    earlier round, or that contains >= 90% of such a miner's suite (padding). Building on a public suite is
-    allowed; matching it is not. A suite the hotkey published itself is compared only with those of the same or an
-    earlier round: a later look-alike cannot take its points. `history` maps fingerprint -> (publisher, round, suite)."""
+    """Replays: a suite that is `copied` from a public suite or from a suite another hotkey published in an earlier
+    round. Building on a public suite is allowed; matching it is not. A suite the hotkey published itself is compared
+    only with those published up to then: a later look-alike cannot take its points. `history` maps
+    fingerprint -> (publisher, round, suite)."""
     out = {}
     for e in entries:
         mine = history.get(fingerprint(e.suite))
@@ -76,16 +92,19 @@ def exclusions(entries: list[Entry], history: dict, round_no: int) -> dict[str, 
         for publisher, rnd, src in history.values():
             if publisher == e.hotkey or rnd >= round_no or rnd > first:
                 continue
-            if similarity(src, e.suite) >= NEAR_DUPLICATE or (publisher not in PUBLIC and containment(src, e.suite) >= NEAR_DUPLICATE):
+            if copied(src, e.suite):
                 out[e.hotkey] = f"replay of {publisher} from round {rnd}"
                 break
     return out
 
 
 def remember(history: dict, entries: list[Entry], round_no: int) -> None:
-    """Record evaluated, non-duplicate suites so later copies by other hotkeys count as replays."""
-    for e in entries:
-        history.setdefault(fingerprint(e.suite), (e.hotkey, round_no, e.suite))
+    """Record evaluated, non-duplicate suites so later copies by other hotkeys count as replays. Of look-alikes in one
+    round only the one committed first is recorded; otherwise they would shut each other out for good."""
+    for e in sorted(entries, key=lambda e: (e.commit_block, e.hotkey)):
+        if not any(rnd == round_no and publisher != e.hotkey and (copied(src, e.suite) or copied(e.suite, src))
+                   for publisher, rnd, src in history.values()):
+            history.setdefault(fingerprint(e.suite), (e.hotkey, round_no, e.suite))
 
 
 def behaviour_duplicates(passed: dict[str, dict[str, bool]], blocks: dict[str, int]) -> dict[str, str]:
