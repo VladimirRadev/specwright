@@ -142,9 +142,12 @@ class Validator:
             state.save(self.state_path)
         return report
 
+    def fetch(self, url: str) -> bytes:
+        return protocol.fetch(url, file_root=self.file_root)
+
     def score(self, state: ValidatorState, info: protocol.PackInfo, owner: str, hotkeys: list[str]) -> dict:
-        challenge = protocol.fetch(info.url("challenge.json"), file_root=self.file_root)
-        sealed = protocol.fetch(info.url("hidden.tle"), file_root=self.file_root)
+        challenge = self.fetch(info.url("challenge.json"))
+        sealed = self.fetch(info.url("hidden.tle"))
         if _sha(challenge) != info.challenge_sha256 or _sha(sealed) != info.sealed_sha256:
             return {"round rejected": {"score": 0.0, "reason": "owner files do not match the owner's commitment"}}
         if not protocol.timelock_ok(protocol.sealed_round(sealed.decode()), self.chain.timestamp(info.deadline)):
@@ -164,7 +167,7 @@ class Validator:
             return Submission(hk, latest[0], late[0], None, None) if late else Submission(hk, None, None, None, None)
         commit_hash, url = parsed
         try:
-            revealed = protocol.read_reveal(protocol.fetch(url, file_root=self.file_root), hk, info.round)
+            revealed = protocol.read_reveal(self.fetch(url), hk, info.round)
         except protocol.FetchError:
             revealed = None
         return Submission(hk, c[0], commit_hash, *(revealed or (None, None)))

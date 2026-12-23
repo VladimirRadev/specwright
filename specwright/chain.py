@@ -60,6 +60,11 @@ class Chain:
                         if k.startswith("Raw") or k == "BigRaw")
         return int(rec["block"]), data.decode(errors="replace")
 
+    def incentives(self, block: int | None = None) -> list[float]:
+        """By UID: the share of the miners' pay that the chain gives each hotkey (sums to 1, or all zero)."""
+        raw = self.sub.query(bt.storage.SubtensorModule.Incentive, [self.netuid], block=block)
+        return [v / 65535 for v in raw]
+
     def set_weights(self, wallet, by_uid: dict[int, float]):
         uids = sorted(by_uid)
         result = self.sub.execute(bt.SetWeights(netuid=self.netuid, uids=uids, weights=[by_uid[u] for u in uids]),
