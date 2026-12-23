@@ -40,6 +40,16 @@ def test_the_token_files_and_suites_did_not_change():
     assert sha(everything) == "67eb3058e473fbceecdbcd98ee0c1dd79950e67ae9e5c49e4f91870d3b9c3a4b"
 
 
+@pytest.mark.parametrize("kind, files", [
+    ("lending", "acf1b4c69444a106fa119bdb69917cf745cb01dd36a5f06ea477c5b84ae14995"),
+    ("vesting", "d8d6a7f32d390eeeee8cf16e699fe579b50427afbe6a7616bf68aa131044c622"),
+    ("auction", "5bdf6402db0a1626900b53b3d185659e8e4f3e6e36b8fd1d25019851196c6ec8")])
+def test_what_miners_get_and_the_public_suites_are_frozen(kind, files):
+    """After its first round on the subnet a kind must not change: its old rounds would be thrown out or judged anew."""
+    family = FAMILIES[kind]
+    assert sha("\0".join([family.spec, family.base, *scoring.public_suites(kind).values()])) == files
+
+
 # ---- the kind of a round
 
 def test_public_suites_and_challenge_follow_the_kind_of_the_round():
