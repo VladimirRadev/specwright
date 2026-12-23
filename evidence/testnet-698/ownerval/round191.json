@@ -1,0 +1,52 @@
+{
+ "5CdBuBPAfXvWXLWszp2avi8v52j7U3oC5Wy7jyMgjdUFQu4K": {
+  "score": 0.0,
+  "reason": "no commitment"
+ },
+ "5ECL3C6mVeaTZF8Tvego6BoZasdTc2JkykdZM3nRL1X1vuqM": {
+  "score": 0.0,
+  "reason": "replay of public answer suite from round 0"
+ },
+ "5H6gMhZDhmTUm8rKbyFkupLFnkZ5WcQwMu5RCx5SfhWsdvi1": {
+  "score": 0.0,
+  "reason": "replay of 5Cm2SqEZRVdFNGQqzK3PjjgoiKsF4EvFEGjGQSQjG2WcQhaW from round 1"
+ },
+ "5C55xwHPvasB21xqsKXmgJpKGzZaDMb1SxknPoYFxqAjN9Xp": {
+  "score": 0.0,
+  "reason": "static check: forbidden address member: code"
+ },
+ "public template": {
+  "valid": true,
+  "kills": 17,
+  "mutants": 19,
+  "false_alarms": [],
+  "score": 0.2982456140350877,
+  "reason": "valid, catches 17/19 mutants"
+ },
+ "public answer suite": {
+  "valid": true,
+  "kills": 18,
+  "mutants": 19,
+  "false_alarms": [],
+  "score": 0.3245614035087719,
+  "reason": "valid, catches 18/19 mutants"
+ },
+ "5Cm2SqEZRVdFNGQqzK3PjjgoiKsF4EvFEGjGQSQjG2WcQhaW": {
+  "valid": true,
+  "kills": 19,
+  "mutants": 19,
+  "false_alarms": [],
+  "score": 0.3771929824561403,
+  "reason": "valid, catches 19/19 mutants"
+ },
+ "5DLB2hhJqMRzNZx3zFafpqqBm8zb6RAMcKDspFRtL3ReJJ3e": {
+  "valid": false,
+  "kills": 0,
+  "mutants": 19,
+  "false_alarms": [
+   "Vccef5ea623"
+  ],
+  "score": 0.0,
+  "reason": "false alarm on a correct reference"
+ }
+}
