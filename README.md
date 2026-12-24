@@ -31,7 +31,7 @@ Track 1 (Build a Subnet).
 | Technical execution | [The live page](https://vladimirradev.github.io/specwright/), built from the chain by GitHub, and [one command](#check-it-yourself) that judges every round again without a key |
 | Market | [The bZx mistake](#the-bzx-mistake); buyers in the [pitch deck](docs/specwright-pitch-deck.pdf) |
 | Why Bittensor | Thinking of every test that matters is hard; checking one version takes about 0.2 seconds, and anybody can run the check again |
-| Scalability | [Kinds of contracts](#kinds-of-contracts): a token, a lending pool, pay over time, an auction; a new kind is one folder. The subnet itself has run token rounds only so far |
+| Scalability | [Kinds of contracts](#kinds-of-contracts): a token, a lending pool, pay over time, an auction; a new kind is one folder. The subnet takes them in turn since round 229 |
 | Go-to-market | [Pitch deck](docs/specwright-pitch-deck.pdf). No customer has paid yet |
 
 **Live on Bittensor testnet as NetUID 698** (registered 9 Dec 2026). An owner, two validators, an honest
@@ -90,17 +90,17 @@ the owner hotkey's validator are in `evidence/testnet-698/ownerval/` and fill th
 
 <!-- results: scripts/readme_numbers.py writes this block -->
 
-**Rounds 1-200: 191 scored**, 2 rejected by the timelock rule (32-33), 7 without a report (4-6, 13, 20, 28-29).
+**Rounds 1-231: 222 scored**, 2 rejected by the timelock rule (32-33), 7 without a report (4-6, 13, 20, 28-29).
 
 | Participant | Role | Rounds judged | Rounds with a score above 0 | Average score | All hidden mutants caught |
 |---|---|---|---|---|---|
-| miner1 | honest | 185 | 185 | 0.380 | 185 of 185 |
-| public answer suite | baseline, public | 191 | 191 | 0.330 | 0 of 191 |
-| public template | baseline, public | 191 | 191 | 0.300 | 0 of 191 |
-| pinned | attacker | 185 | 0 | 0.000 | - |
-| copier | attacker | 184 | 0 | 0.000 | - |
-| sybil | attacker | 185 | 0 | 0.000 | - |
-| fingerprint | attacker | 185 | 0 | 0.000 | - |
+| miner1 | honest | 216 | 216 | 0.382 | 213 of 216 |
+| public answer suite | baseline, public | 222 | 222 | 0.328 | 0 of 222 |
+| public template | baseline, public | 222 | 222 | 0.298 | 0 of 222 |
+| pinned | attacker | 216 | 0 | 0.000 | - |
+| copier | attacker | 215 | 0 | 0.000 | - |
+| sybil | attacker | 216 | 0 | 0.000 | - |
+| fingerprint | attacker | 216 | 0 | 0.000 | - |
 
 In 6 scored rounds (31, 57, 75, 81, 123, 126) no miner revealed a suite; the neurons stopped before the reveal, and a pause follows each of these rounds. They are left out of the table for the miners.
 
@@ -308,7 +308,15 @@ separate AI agent, was asked to write three programs and one suite per kind from
 versions. All our suites accept its nine programs ([`tests/second_reader/`](tests/second_reader)); its suites pass on all 192
 correct versions and catch at least 16 of the 17 bug patterns.
 
-**State on 24 December 2026.** Subnet 698 has run token rounds only. The other kinds ran in local rounds, with the pack
+**State on 24 December 2026.** Subnet 698 takes the four kinds in turn since round 229. The first live round of each new kind:
+
+| Round | Kind | miner1 | Public answer suite | Public template | Four cheaters |
+|---|---|---|---|---|---|
+| 229 | `lending` | 16 of 18 | 10 of 18 | 6 of 18 | 0 points |
+| 230 | `vesting` | 16 of 18 | 11 of 18 | 7 of 18 | 0 points |
+| 231 | `auction` | 17 of 19 | 12 of 19 | 7 of 19 | 0 points |
+
+Both validators gave every entry the same score. All miners in these rounds are ours. Before the switch the kinds ran in local rounds, with the pack
 builder, the miners' strategies and the validator's scoring in one process and one memory for all kinds, without a chain:
 48 rounds, 12 of each kind. Miner1 was valid and better than both public suites in all 48, and the four cheaters got 0 points in
 192 tries ([record](evidence/local-kinds-2026-12-24)).
