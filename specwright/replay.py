@@ -73,7 +73,7 @@ class Replay(Validator):
             if who in hotkeys:
                 block, text = self.chain.seen[who]
                 entries[who] |= {"block": block, "commitment": text}
-        return {"round": info.round, "rejected": report.get("round rejected", {}).get("reason"), "entries": entries,
+        return {"round": info.round, "kind": self.kind, "rejected": report.get("round rejected", {}).get("reason"), "entries": entries,
                 "pay": pay,  # hotkey -> share of the miners' pay on chain when the round closed; missing = 0
                 "commitment": protocol.format_pack_commitment(info),
                 **{f"{name}_block": block for name, block in blocks.items()},

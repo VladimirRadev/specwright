@@ -24,6 +24,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from specwright.families import FAMILIES  # noqa: E402
+
 NAMES = ROOT / "evidence/testnet-698/names.json"
 ROUND_1_DEADLINE = 8625726  # block; the owner's commitment of round 1 stands in the chain's state there
 MINERS = ("miner1", "copier", "sybil", "pinned", "fingerprint")
@@ -37,6 +39,13 @@ def names() -> dict[str, str]:
 
 def utc(ts: int) -> str:
     return time.strftime("%Y-%m-%d %H:%M", time.gmtime(ts))
+
+
+def word(rec: dict) -> str:
+    """The kind of contract of a round, in plain words; empty if the round was thrown out. Data that an older version of
+    this command kept has no kind: only tokens were used then."""
+    kind = rec.get("kind", "erc20")
+    return FAMILIES[kind].word if kind else ""
 
 
 def cell(rec: dict, who: str) -> str:
@@ -62,14 +71,14 @@ def table(data: dict) -> tuple[list[str], list[list[str]]]:
     by_name = {n: h for h, n in known.items()}
     strangers = sorted({h for r in data["rounds"] for h, e in r["entries"].items() if "block" in e} - set(known))
     who = [by_name[m] for m in MINERS] + strangers
-    head = ["round", "closed (UTC)", *MINERS, *PAY, *(h[:8] for h in strangers)]
+    head = ["round", "closed (UTC)", "kind", *MINERS, *PAY, *(h[:8] for h in strangers)]
     rows = []
     for r in data["rounds"]:
         groups = [("miner1",), ("owner",), MINERS[1:]]
         pay = [sum(r["pay"].get(by_name[n], 0.0) for n in group) for group in groups]
         pay.append(sum(share for h, share in r["pay"].items() if known.get(h) not in (*MINERS, "owner")))
         cells = [cell(r, h) for h in who]
-        rows.append([str(r["round"]), utc(r["closed_time"]), *cells[:len(MINERS)], *(f"{p * 100:.4g}%" for p in pay),
+        rows.append([str(r["round"]), utc(r["closed_time"]), word(r), *cells[:len(MINERS)], *(f"{p * 100:.4g}%" for p in pay),
                      *cells[len(MINERS):]])
     return head, rows
 
@@ -160,8 +169,9 @@ def replay(out: Path | None, last: int | None, network: str = "test", netuid: in
     head = chain.block
     done = [(opened, i) for opened, i in found if i.reveal_end < head]
     if last:
-        # shortcut: remembers round 1 and the checked rounds, not those between; only a full run is exact when a
-        # miner changes its suite in a later round and someone copies that one
+        # shortcut: remembers round 1 (a token) and the checked rounds, not those between; only a full run is exact when a
+        # miner changes its suite in a later round and someone copies that one, or commits a copy in a round of another
+        # kind before the miner itself
         first = chain.commitment(chain.owner_hotkey(), block=ROUND_1_DEADLINE)
         done = [(first[0], parse_pack_commitment(first[1]))] + [d for d in done[-last:] if d[1].round > 1]
     for opened, info in done:

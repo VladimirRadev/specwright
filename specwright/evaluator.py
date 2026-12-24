@@ -210,7 +210,8 @@ class Workspace:
         (self.dir / "foundry.toml").write_text(
             f'[profile.default]\nsolc = "{solc_path()}"\noffline = true\nffi = false\nast = true\n'
             f'gas_limit = {GAS_LIMIT}\nmemory_limit = {MEMORY_LIMIT}\n'
-            'fs_permissions = [{ access = "read", path = "./out" }]\n\n[fuzz]\nruns = 64\nseed = "0x5eed"\n')
+            'fs_permissions = [{ access = "read", path = "./out" }]\n\n[fuzz]\nruns = 64\nseed = "0x5eed"\n\n'
+            '[invariant]\nshrink_run_limit = 0\n')  # also for fuzz tests: whether an input fails counts, not how small it is
         (self.dir / "test" / "Base.sol").write_text(base_sol)
         self.refs = set(refs)
         self.ids = sorted(variants, key=lambda v: (v not in self.refs, v))
@@ -269,6 +270,7 @@ class Workspace:
         finally:
             path.unlink(missing_ok=True)
             shutil.rmtree(self.dir / "out" / "Suite.t.sol", ignore_errors=True)
+            shutil.rmtree(self.dir / "cache" / "fuzz", ignore_errors=True)  # forge would try these inputs on the next suite
 
     def _passes(self, vid: str, timeout: float) -> bool | None:
         try:

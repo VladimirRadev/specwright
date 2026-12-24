@@ -36,7 +36,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/solc/src" && echo 'contract A {}' > "$RUNNER_TEMP/solc/src/A.sol"
           forge build --root "$RUNNER_TEMP/solc" --use 0.8.28
       - name: Name the judging code, so that a change of it judges every round again
-        run: echo "CODE=${{ hashFiles('specwright/**/*.py', 'specwright/**/*.sol', 'scripts/check_rounds.py') }}" >> "$GITHUB_ENV"
+        run: echo "CODE=${{ hashFiles('specwright/**/*.py', 'specwright/**/*.sol', 'specwright/**/*.md', 'scripts/check_rounds.py') }}" >> "$GITHUB_ENV"
       - name: Allow the evaluator's sandbox (user namespaces are off by default on Ubuntu 24.04)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Tests
@@ -56,6 +56,9 @@ jobs:
           key: live-${{ env.CODE }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Build the page
         run: python scripts/build_page.py live site | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build the game (its results are stored in play/results.json, tests/test_game.py checks them)
+        run: python scripts/build_game.py page site/play
+        continue-on-error: true # the live page goes out even if the game does not build
       - name: Read the newest rounds again, from nothing, and compare them with the page
         run: python scripts/check_rounds.py --last 2 --compare site/index.html
       - if: github.ref == 'refs/heads/main' && vars.LIVE_PAGE == 'on' # an artifact of a public repository is public

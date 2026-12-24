@@ -2,6 +2,7 @@
 results, a silent server must not become a zero, and the page must show what the replay found, pauses included."""
 import copy
 import json
+import re
 import sys
 import urllib.error
 from pathlib import Path
@@ -24,7 +25,7 @@ HOTKEY = {name: hk for hk, name in check_rounds.names().items()}
 
 def play(net, rounds=2):  # noqa: F811
     """Owner, honest miner and copier for some rounds; returns the validator's live reports by round."""
-    owner = neurons.Owner(net.ch, wallet("owner"), net.pub, window=20, reveal_window=10, answer=CERT, p_shown_mutant=0.0)
+    owner = neurons.Owner(net.ch, wallet("owner"), net.pub, window=20, reveal_window=10, answers={"erc20": CERT}, p_shown_mutant=0.0)
     honest, copier, live = miner(net, "honest", TemplateMiner(extended=True)), miner(net, "copier", Copier()), {}
     for _ in range(rounds):
         info = owner.step()
@@ -128,7 +129,7 @@ def made_up(n=6):
         entries = {HOTKEY[w]: {"score": s, "reason": why, "kills": 19, "mutants": 19, "block": r * 360,
                                "commitment": f"sw1:{r}:{'a' * 64}:https://gist.githubusercontent.com/x/round{r}.json"}
                    for w, (s, why) in reasons.items()}
-        rounds.append({"round": r, "rejected": None, "entries": entries, "pay": {HOTKEY["miner1"]: 1.0}, "opened_block": r * 360, "opened_time": t,
+        rounds.append({"round": r, "kind": "erc20", "rejected": None, "entries": entries, "pay": {HOTKEY["miner1"]: 1.0}, "opened_block": r * 360, "opened_time": t,
                        "deadline_block": r * 360 + 300, "deadline_time": t + 3600, "closed_block": r * 360 + 360, "closed_time": t + 4320,
                        "commitment": protocol.format_pack_commitment(protocol.PackInfo(r, 1, 2, "a" * 64, "b" * 64, "https://gist.githubusercontent.com/x"))})
         t += 4320
@@ -184,6 +185,21 @@ def test_page_does_not_hide_a_paid_cheater_a_pause_or_a_stop(tmp_path):
     silent = copy.deepcopy(data)
     silent["rounds"][0]["entries"][HOTKEY["copier"]] |= {"reason": "not revealed"}
     assert "have tried 23 times" in page(silent, tmp_path)  # nothing handed in is not a try
+
+
+def test_page_and_table_name_the_kind_of_every_round_and_count_only_what_ran(tmp_path):
+    data = made_up()
+    assert "There is one kind of program so far: a token" in page(data, tmp_path) and "kind of program changes" not in page(data, tmp_path)
+    data["rounds"][1]["kind"] = data["rounds"][4]["kind"] = "lending"
+    data["rounds"][2] |= {"kind": None, "rejected": "owner files do not match", "entries": {}}
+    data["rounds"][4]["entries"][HOTKEY["miner1"]]["score"] = 0.9  # more points than the token rounds ever gave
+    text = page(data, tmp_path)
+    assert "Two kinds of programs so far: a token (3 rounds) and a lending pool (2 rounds)." in text and "kind of program changes" in text
+    head, rows = check_rounds.table(data)
+    assert [r[head.index("kind")] for r in rows] == ["token", "lending pool", "", "token", "lending pool", "token"]
+    assert check_rounds.compare(text, data) == (6, [])
+    heights = [float(y) for path in re.findall(r'<path d="([^"]+)"', text) for y in re.findall(r",(-?[\d.]+)", path)]
+    assert min(heights) == 6 and max(heights) == 94  # no line leaves its row
 
 
 def test_recorded_reports_are_compared_and_not_assumed(tmp_path):

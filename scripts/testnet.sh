@@ -16,8 +16,9 @@ unset PYTHONPATH
 G=gist:VladimirRadev
 
 # name|arguments of scripts/neuron.py. A round is 300 blocks to the deadline + 60 blocks of reveal = one tempo.
+# --kinds: the contracts the rounds take in turn (round number modulo their count). `--kinds erc20` goes back to tokens only.
 NEURONS=(
-  "owner|owner --hotkey owner --publish $G/c74471beb0a86d8bce81c42ccda5d9e7 --window 300 --reveal-window 60"
+  "owner|owner --hotkey owner --publish $G/c74471beb0a86d8bce81c42ccda5d9e7 --window 300 --reveal-window 60 --kinds erc20,lending,vesting,auction"
   "validator|validator --hotkey validator --state $SW/validator.json --reports $SW/reports"
   # The owner hotkey holds most of the subnet's stake weight (owner cut), so Yuma consensus follows its weights:
   # it runs the same validator code. Its stake weight is also delegated to `validator` as a childkey.
@@ -25,7 +26,9 @@ NEURONS=(
   "miner1|miner --hotkey miner1 --strategy template --publish $G/f0a1b590500aa21fdbcd6675310ecdf2 --state $SW/miner1.json"
   "pinned|miner --hotkey pinned --strategy pinned --publish $G/4613c0ee37bab316efdc1c2ac26e5ab3 --state $SW/pinned.json"
   "copier|miner --hotkey copier --strategy copier --publish $G/6024150a00a0d0d9f87ecc19f0f19e14 --state $SW/copier.json"
-  "sybil|miner --hotkey sybil --strategy sybil --publish $G/4e93bc3bea7ad3c19c6b22616d9d4847 --state $SW/sybil.json --poll 30"
+  # The double hands in 25 blocks (about 5 minutes) after a round opens: in the first round of a new kind no validator knows
+  # miner1's suite yet, and whoever commits first keeps the points. The pair earns the same either way.
+  "sybil|miner --hotkey sybil --strategy sybil --publish $G/4e93bc3bea7ad3c19c6b22616d9d4847 --state $SW/sybil.json --poll 30 --delay 25"
   "fingerprint|miner --hotkey fingerprint --strategy fingerprint --publish $G/dfd85a8e66f1098156ba6f50445b13b0 --state $SW/fingerprint.json"
 )
 

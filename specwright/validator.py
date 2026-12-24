@@ -8,7 +8,8 @@ from pathlib import Path
 
 from . import protocol, scoring
 from .evaluator import Workspace
-from .packs import BASE, Pack
+from .families import FAMILIES
+from .packs import Pack
 
 
 @dataclass
@@ -50,6 +51,7 @@ class ValidatorState:
             return cls.new()
         d = json.loads(path.read_text())
         d["history"] = {k: tuple(v) for k, v in d["history"].items()}
+        scoring.seed_history(d["history"])  # a state written before a kind was added does not know its public suites
         return cls(**d)
 
     def prune(self, registered: set[str]) -> None:
@@ -83,8 +85,8 @@ def score_round(state: ValidatorState, pack: Pack, subs: list[Submission], deadl
 
     passed: dict[str, dict[str, bool]] = {}
     slow: list[str] = []
-    participants = list(scoring.public_suites().items()) + [(e.hotkey, e.suite) for e in runnable]
-    with Workspace(BASE, pack.variants, refs=pack.refs()) as ws:
+    participants = list(scoring.public_suites(pack.family).items()) + [(e.hotkey, e.suite) for e in runnable]
+    with Workspace(FAMILIES[pack.family].base, pack.variants, refs=pack.refs()) as ws:
         for who, src in participants:
             run = ws.run_suite(src)
             if run.timed_out:

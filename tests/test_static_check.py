@@ -3,18 +3,19 @@ import pytest
 
 import attack_suites as A
 from specwright.evaluator import Workspace
-from specwright.families.erc20 import render as erc20
+from specwright.families import FAMILIES
 from specwright.miners import TemplateMiner
-from specwright.packs import BASE, PUBLIC_ANSWER, SPEC, Challenge
+from specwright.packs import Challenge
 
 H = A.H
+TOKEN, erc20 = FAMILIES["erc20"], FAMILIES["erc20"].render
 
 
 @pytest.fixture(scope="module")
 def ws():
     variants = {"Vref0": erc20.render("Vref0", erc20.Options()),
                 "Vmut0": erc20.render("Vmut0", erc20.Options(), "overdraw_boundary")}
-    with Workspace(BASE, variants, refs={"Vref0"}) as w:
+    with Workspace(TOKEN.base, variants, refs={"Vref0"}) as w:
         yield w
 
 
@@ -49,8 +50,8 @@ def test_more_escapes_are_rejected(ws, name):
 
 
 def test_legitimate_suites_are_accepted(ws):
-    ch = Challenge(0, "erc20", SPEC, BASE, "")
-    for src in (TemplateMiner().write_suite(ch), TemplateMiner(extended=True).write_suite(ch), PUBLIC_ANSWER,
+    ch = Challenge(0, "erc20", TOKEN.spec, TOKEN.base, "")
+    for src in (TemplateMiner().write_suite(ch), TemplateMiner(extended=True).write_suite(ch), TOKEN.public_answer,
                 H + "function test_x() public view { assert(address(this) != address(0)); }\n}\n"):
         run = ws.run_suite(src)
         assert run.error is None, run.error

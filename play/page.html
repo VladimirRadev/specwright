@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can you catch what two audits missed?</title>
+<meta name="description" content="One line in the wrong place, about 8 million dollars taken, two audits missed it. 22 tokens, 19 are broken. Tick the sentences that catch them.">
+<link rel="icon" href="@LOGO@">
+<style>
+@font-face { font-family: Bodoni; src: url(@BODONI@) format('woff2'); font-weight: 500 900; }
+@font-face { font-family: Franklin; src: url(@FRANKLIN@) format('woff2'); font-weight: 400 800; }
+:root { color-scheme: light; --paper: #e9efe3; --card: #f7faf2; --ink: #14302a; --soft: #49655a; --line: #b5c6b1; --green: #1f6b4c;
+  --brass: #dcb653; --brass-ink: #594110; --red: #bd2318; --mono: ui-monospace, Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 Franklin, "Franklin Gothic Medium", Arial, sans-serif; }
+main, header, footer { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+a { color: var(--green); }
+:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+header { display: flex; align-items: center; gap: 22px; height: 52px; font-size: 15px; }
+header b { margin-right: auto; font-weight: 700; }
+h1, h2, .big { font-family: Bodoni, "Bodoni 72", Didot, serif; font-weight: 800; letter-spacing: -0.015em; line-height: 1.04; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(38px, 4.7vw, 62px); }
+h2 { font-size: clamp(27px, 2.7vw, 36px); margin: 0 0 14px; }
+p { margin: 0 0 12px; max-width: 66ch; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+.top { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 36px; align-items: center; padding: 6px 0 18px; }
+.top p { font-size: 17.5px; margin: 14px 0 0; max-width: 60ch; }
+.note { position: relative; background: var(--card); border: 1.5px solid var(--ink); border-radius: 6px; padding: 14px 18px 16px; overflow: hidden; }
+.note svg { position: absolute; right: -46px; top: -46px; width: 250px; height: 250px; fill: none; stroke: var(--line); stroke-width: 0.6; }
+.note > * { position: relative; }
+.note svg { position: absolute; }
+.note small { display: block; color: var(--soft); font-size: 14px; line-height: 1.35; }
+.note .big { font-size: 54px; font-variant-numeric: lining-nums tabular-nums; margin: 2px 0 8px; }
+.note .big.bad { color: var(--red); }
+
+.go { background: var(--ink); color: var(--card); border: 0; border-radius: 6px; padding: 11px 20px; font-weight: 700; }
+.go:hover { background: var(--green); }
+.go:disabled { background: var(--line); color: var(--soft); cursor: default; }
+.plain { background: none; border: 0; padding: 6px 0; color: var(--green); text-decoration: underline; }
+
+.game { display: grid; grid-template-columns: 452px minmax(0, 1fr); gap: 36px; border-top: 1.5px solid var(--ink); padding: 16px 0 34px; }
+.game h2 { font-size: 24px; margin: 0 0 6px; }
+.rules { font-size: 15px; color: var(--soft); margin: 0 0 2px; }
+.picks { list-style: none; margin: 0 0 2px; padding: 0; }
+.picks label { display: grid; grid-template-columns: 22px 1fr; gap: 11px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); cursor: pointer; line-height: 1.3; min-height: 37px; }
+.picks li:first-child label { border-top: 0; }
+.picks input { appearance: none; width: 22px; height: 22px; margin: 0; border: 1.5px solid var(--ink); border-radius: 4px; background: var(--card); display: grid; place-content: center; cursor: pointer; }
+.picks input:checked { background: var(--ink); }
+.picks input:checked::after { content: ""; width: 6px; height: 11px; border: solid var(--card); border-width: 0 2.5px 2.5px 0; transform: translateY(-1px) rotate(42deg); }
+.picks .guilty { color: var(--red); font-weight: 600; }
+.run { display: flex; align-items: center; gap: 16px; position: sticky; bottom: 0; background: var(--paper); padding: 10px 0; z-index: 2; }
+.run .go { min-width: 150px; font-size: 18px; }
+
+#said { min-height: 84px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 6px; }
+#said .big { font-size: 74px; font-variant-numeric: lining-nums; white-space: nowrap; }
+#said .big small { font-size: 28px; font-weight: 600; letter-spacing: 0; }
+#said p { margin: 0; line-height: 1.38; }
+#said p + p { color: var(--soft); font-size: 15px; margin-top: 3px; }
+#said.zero .big, #said .hot { color: var(--red); }
+.coins { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0 8px; }
+.coins button { width: 100%; background: none; border: 0; padding: 0; color: inherit; text-align: center; min-height: 110px; padding-bottom: 6px; display: flex; flex-direction: column; align-items: center; cursor: default; border-radius: 6px; }
+.coins button.known { cursor: pointer; }
+.coins svg { width: 70px; height: 70px; flex: none; margin: 3px 0 5px; overflow: visible; transition: transform .28s cubic-bezier(.4, 1.6, .5, 1); }
+.coins .face { fill: var(--brass); stroke: var(--brass-ink); stroke-width: 1.6; }
+.coins .edge { fill: none; stroke: var(--brass-ink); stroke-width: 4.5; stroke-dasharray: 1.3 1.75; }
+.coins .rose { fill: none; stroke: var(--brass-ink); stroke-width: 0.55; opacity: .6; }
+.coins text { font: 800 27px Bodoni, serif; font-feature-settings: "lnum"; text-anchor: middle; fill: var(--brass-ink); }
+.coins span { display: block; font-size: 12.5px; line-height: 1.2; color: var(--red); font-weight: 600; opacity: 0; transition: opacity .2s; text-wrap: balance; }
+.coins .fell svg { transform: translateY(5px) rotate(-16deg); }
+.coins .fell .face, .coins .shown .face { fill: var(--red); stroke: #6e0f08; }
+.coins .fell .edge, .coins .shown .edge { stroke: #6e0f08; }
+.coins .fell .rose, .coins .shown .rose { stroke: #fff; opacity: .35; }
+.coins .fell text, .coins .shown text { fill: #fff; }
+.coins .fell span, .coins .shown span, .coins .good span { opacity: 1; }
+.coins .shown svg { opacity: .55; }
+.coins .good .face { fill: var(--card); stroke: var(--green); }
+.coins .good .edge, .coins .good .rose { stroke: var(--green); }
+.coins .good text { fill: var(--green); }
+.coins .good span { color: var(--green); }
+.coins .wrong svg { transform: translateY(7px) rotate(28deg); }
+.coins .testing svg { transform: translateY(-6px); }
+
+dialog { border: 1.5px solid var(--ink); border-radius: 8px; background: var(--card); color: var(--ink); max-width: 660px; width: calc(100% - 32px); padding: 24px 26px; }
+dialog::backdrop { background: #14302a99; }
+dialog h2 { font-size: 28px; }
+pre { font: 13.5px/1.55 var(--mono); background: var(--paper); border-radius: 6px; padding: 10px 14px; margin: 4px 0 14px; overflow-x: auto; }
+pre del { color: var(--red); text-decoration: none; }
+pre ins { color: var(--green); text-decoration: none; }
+
+section { padding: 40px 0 8px; border-top: 1.5px solid var(--ink); }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px; margin: 8px 0 26px; }
+.steps h3 { font-size: 18px; margin: 0 0 4px; }
+.steps p { font-size: 16px; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px; }
+.facts { margin: 0 0 14px; padding-left: 19px; }
+.facts li { margin-bottom: 7px; max-width: 64ch; }
+.hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+footer { padding-top: 26px; padding-bottom: 60px; color: var(--soft); font-size: 15px; }
+code { font: 0.9em var(--mono); overflow-wrap: anywhere; }
+@media (max-width: 1040px) {
+  .top, .game, .two { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .steps { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
+@media (max-width: 560px) {
+  main, header, footer { padding-left: 16px; padding-right: 16px; }
+  .coins { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .coins button { min-height: 122px; }
+  #said { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  header { gap: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<header><b>Specwright</b><a href="../">The live subnet</a><a href="https://github.com/VladimirRadev/specwright">Source code</a></header>
+<main>
+<div class="top">
+<div>
+<h1>Can you catch what two audits missed?</h1>
+<p>In September 2020 the lending service bZx had one line of code in the wrong place. Whoever sent tokens to themselves got them
+twice. An attacker took about 8 million dollars. Two audit firms had read the code. <a href="#story">bZx got the money back.</a></p>
+</div>
+<div class="note">
+<svg viewBox="-50 -50 100 100" aria-hidden="true"><path id="rosette"/></svg>
+<small>Try the mistake. You own</small>
+<div class="big" id="own" aria-live="polite">100</div>
+<button class="go" id="self" type="button">Send 100 to yourself</button>
+</div>
+</div>
+
+<div class="game">
+<form id="form">
+<h2>What must be true for every correct token?</h2>
+<p class="rules">Miners get <a href="https://github.com/VladimirRadev/specwright/blob/main/specwright/families/erc20/spec.md">written rules</a>. They also say what is left open.</p>
+<ul class="picks" id="picks"></ul>
+<div class="run"><button class="go" id="run" disabled>Run</button><span id="hint">Tick a few sentences first.</span></div>
+</form>
+<div>
+<div id="said"></div>
+<p id="spoken" class="hide" aria-live="polite"></p>
+<ul class="coins" id="coins"></ul>
+</div>
+</div>
+
+<section id="how">
+<h2>You have just done the work that Specwright pays for</h2>
+<div class="steps">
+<div><h3>Sentences become tests</h3><p>Every sentence above is a small program that tries to break a token. The eight fair ones are the 12 tests our miner handed in for
+round @ROUND@ of the live subnet. <a href="@ANSWER@">Its answer</a> is public.</p></div>
+<div><h3>Blame a correct one, earn nothing</h3><p>Three of the 22 tokens are correct, and no participant knows which. A test that knocks one of them over makes the whole answer worth
+zero. That stops people from calling everything broken.</p></div>
+<div><h3>Only better answers are paid</h3><p>An answer must catch more than the ones anybody can download. If two are equal, the first one counts. One fair miner
+and four cheaters of ours take part. <a href="../">No cheater has earned a point.</a></p></div>
+</div>
+</section>
+
+<section id="story">
+<div class="two">
+<div>
+<h2>One line. Eight million dollars. Two audits missed it.</h2>
+<p>A token keeps a list of who owns how much. To pay, it reads both balances and then writes both. bZx read the receiver's balance
+one step too early. If you pay yourself, the last line puts back your old balance plus the payment.</p>
+<pre>uint256 senderHas = balanceOf[from];
+<del>uint256 receiverHas = balanceOf[to];   // too early</del>
+balanceOf[from] = senderHas - amount;
+<ins>uint256 receiverHas = balanceOf[to];   // its right place</ins>
+balanceOf[to] = receiverHas + amount;</pre>
+<p>This is our own small copy of the mistake, not bZx's code. Our miner put the fingerprint of its answer on the public test chain on
+9 December 2026. That answer catches the mistake: two of its 12 tests turn red, 0.2 seconds after the start, once compiled. The same kind of mistake was in
+every one of the first 202 rounds, and in 200 of them it was hidden.</p>
+<p>Today both answers that anybody can download catch it too, so catching it alone earns nothing. The subnet pays only for catching more than they do.</p>
+</div>
+<div>
+<h2>Where this comes from</h2>
+<ul class="facts">
+<li><a href="https://web.archive.org/web/20200916064715/https://bzx.network/blog/incident">bZx's own report</a>, 15 September 2020: the amounts, the mistake, the repair, "all funds are recovered". The coins it lists were worth <a href="https://news.bitcoin.com/defi-platform-bzx-recovers-stolen-8-1-million-from-hacker/">about 8.1 million dollars</a>.
+A co-founder of 1inch <a href="https://www.newsbtc.com/news/1inch-exchange-co-founder-disputes-claims-bzx-attackers-stole-8m-in-defi-exploit">counted about 1.7 million</a>.</li>
+<li><a href="https://github.com/OokiTrade/contractsV2/commit/862d44ae5782263f6d99e32bfc270d58e7c2dd56">The repair</a>: the line moves down.</li>
+<li>The two audit reports, of <a href="https://web.archive.org/web/20200921015531/https://bzx.network/pdfs/peckshield-audit-report-bZxV2-v1.0rc1.pdf">1 September</a> and
+<a href="https://web.archive.org/web/20201030183854/https://bzx.network/pdfs/bZx_v2_Audit%E2%80%93Report_CertiK.pdf">4 September 2020</a>. Both name the version they read, and the line stands in both versions. Neither report mentions it. Both firms found many other mistakes.</li>
+</ul>
+<h2 style="margin-top:28px">What is ours</h2>
+<ul class="facts">
+<li>The 22 tokens are the real set of round @ROUND@, 16 December 2026: 21 were hidden, and number 22 was the example that everybody was shown. It was broken too. Our own miner caught 19 of 19. All participants of the subnet are ours so far.</li>
+<li>This page calculates nothing. All @COMBOS@ combinations of sentences were run through the subnet's own evaluator before. <code>python scripts/build_game.py check</code> runs 40 of them again, <code>check 0</code> runs all.</li>
+<li>It is a test network. Its coins are worth nothing.</li>
+</ul>
+</div>
+</div>
+</section>
+</main>
+<footer>Specwright is an entry in the 2026 Bittensor Global Hackathon. Fonts: Bodoni Moda and Libre Franklin, SIL Open Font License.</footer>
+<dialog id="more" aria-labelledby="more-title"></dialog>
+<script type="application/json" id="data">@DATA@</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent), $ = id => document.getElementById(id);
+const el = (tag, text = '', attrs = {}) => { const e = document.createElement(tag); e.textContent = text; Object.assign(e, attrs); return e; };
+const BUGS = D.tokens.filter(t => !t.ok).length, BZX = D.tokens.findIndex(t => t.bzx);
+
+// engraving: one closed curve, for the note and for every coin
+const curve = (R, a, n, m, turns) => 'M' + Array.from({ length: 721 }, (_, i) => {
+  const t = i / 720 * 2 * Math.PI * turns, r = R + a * Math.sin(n / m * t);
+  return (r * Math.cos(t)).toFixed(2) + ' ' + (r * Math.sin(t)).toFixed(2); }).join('L') + 'Z';
+$('rosette').setAttribute('d', curve(30, 17, 29, 7, 7));
+const rose = curve(27, 5, 23, 3, 3);
+
+// the mistake, by hand
+let own = 100;
+$('self').onclick = () => {
+  own = own >= 12800 ? 100 : own * 2;
+  $('own').textContent = own.toLocaleString('en');
+  $('own').classList.toggle('bad', own > 100);
+  $('self').textContent = own >= 12800 ? 'Start again' : 'Send ' + own.toLocaleString('en') + ' to yourself';
+};
+
+$('picks').append(...D.sentences.map((s, i) => {
+  const li = el('li'), label = el('label');
+  label.append(el('input', '', { type: 'checkbox', value: i }), el('span', s.t));
+  li.append(label); return li; }));
+const boxes = [...document.querySelectorAll('#picks input')], coins = $('coins');
+D.tokens.forEach((t, i) => {
+  const li = el('li'), b = el('button', '', { type: 'button' });
+  b.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="face" cx="50" cy="50" r="46"/><circle class="edge" cx="50" cy="50" r="42.5"/><path class="rose" transform="translate(50 50)" d="' + rose + '"/><text x="50" y="59.5">' + (i + 1) + '</text></svg>';
+  b.append(el('span'));
+  b.onclick = () => more(i);
+  li.append(b); coins.append(li);
+});
+const coin = [...coins.querySelectorAll('button')];
+
+function say(big, small, first, second, zero) {
+  const text = el('div');
+  text.append(...[first, second].filter(Boolean).map(x => { const p = el('p'); p.append(...[x].flat()); return p; }));
+  const n = el('div', big, { className: 'big' });
+  if (small) n.append(el('small', small));
+  $('said').className = zero ? 'zero' : '';
+  $('said').replaceChildren(n, text);
+}
+function reset() {
+  coin.forEach((b, i) => { b.className = ''; b.disabled = true; b.lastChild.textContent = ''; b.setAttribute('aria-label', 'Token ' + (i + 1)); });
+  document.querySelectorAll('.guilty').forEach(e => e.classList.remove('guilty'));
+}
+function mark(i, cls, label) {
+  coin[i].className = cls + ' known'; coin[i].disabled = false;
+  coin[i].lastChild.textContent = label;
+  coin[i].setAttribute('aria-label', 'Token ' + (i + 1) + ': ' + label + ({ fell: ', caught', shown: ', not caught' }[cls] ?? ''));
+}
+function start() {
+  reset();
+  const beat = /^#beat=(\d+)$/.exec(location.hash);
+  say(String(D.tokens.length), ' tokens', BUGS + ' are broken, 3 are correct. They look the same.',
+    beat && +beat[1] <= BUGS ? 'Somebody who sent you here caught ' + beat[1] + ' of ' + BUGS + '.' : 'Our miner caught ' + BUGS + ' of ' + BUGS + ' and blamed no correct one.');
+}
+function all() {
+  D.tokens.forEach((t, i) => { if (!coin[i].classList.contains('fell')) mark(i, t.ok ? 'good' : 'shown', t.ok ? 'Correct' : t.s); });
+}
+const link = (text, run) => { const b = el('button', text, { type: 'button', className: 'plain' }); b.onclick = run; return b; };
+
+const picked = () => boxes.reduce((sum, b, i) => sum + (b.checked ? 1 << i : 0), 0);
+/* the picture after the first n tokens were tested */
+function draw(picks, n) {
+  const result = D.results[picks];
+  reset();
+  if (result < 0) { // a correct token falls: the evaluator tests the correct ones first and stops there
+    const i = -result - 1, guilty = D.sentences.map((s, k) => k).filter(k => picks >> k & 1 && D.results[1 << k] === result);
+    if (!n) { coin[i].className = 'testing'; return; }
+    mark(i, 'good wrong', 'Correct');
+    guilty.forEach(k => boxes[k].parentNode.lastChild.classList.add('guilty'));
+    const s = D.sentences[guilty[0]];
+    say('0', '', ['Token ' + (i + 1) + ' is correct, and you called it broken: \u201c' + s.t + '\u201d'], s.w + ' One false alarm, and the whole answer is worth nothing.', true);
+    return;
+  }
+  let caught = 0;
+  D.tokens.slice(0, n).forEach((t, i) => { if (result >> i & 1) { caught++; mark(i, 'fell', t.s); } });
+  if (n < D.tokens.length) { coin[n].className = 'testing'; say(String(caught), ' of ' + BUGS, 'Testing token ' + (n + 1) + ' of ' + D.tokens.length + '.'); return; }
+  const left = BUGS - caught, still = left + (left === 1 ? ' broken token still stands.' : ' broken tokens still stand.');
+  const share = link('Copy a link that dares a friend', async () => {
+    await navigator.clipboard.writeText(location.href.split('#')[0] + '#beat=' + caught); share.textContent = 'Link copied'; });
+  if (!left) { all(); say(String(caught), ' of ' + BUGS, 'As good as our miner: all found, nobody blamed.', ['In the subnet only the first one with a result is paid. ', share]); }
+  else say(String(caught), ' of ' + BUGS, result >> BZX & 1 ? 'You caught the bZx mistake. ' + still : [el('span', 'The bZx mistake got past you too.', { className: 'hot' }), ' ' + still],
+    [share, ' or ', link('show all 22', all)]);
+}
+let turn = 0;
+async function run() {
+  const me = ++turn, picks = picked(), last = D.results[picks] < 0 ? 1 : D.tokens.length;
+  const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (let n = quiet ? last : 0; n <= last && me === turn; n++) { draw(picks, n); if (n < last) await new Promise(r => setTimeout(r, last === 1 ? 320 : 60)); }
+  if (me === turn) $('spoken').textContent = $('said').innerText;
+}
+function more(i) {
+  const t = D.tokens[i], box = $('more'), title = el('h2', 'Token ' + (i + 1) + ': ' + (t.ok ? 'Correct' : t.s), { id: 'more-title' }), parts = [title, el('p', t.ok ? 'This token follows every written rule. A test that fails here is a false alarm.' : t.x)];
+  if (t.bad) {
+    const pre = el('pre');
+    t.bad.forEach(x => pre.append(el('del', '- ' + x), '\n')); t.good.forEach(x => pre.append(el('ins', '+ ' + x), '\n'));
+    parts.push(el('p', 'Red stands in this token, green in a correct one:'), pre);
+    const by = D.sentences.filter((s, k) => D.results[1 << k] >= 0 && D.results[1 << k] >> i & 1).map(s => '\u201c' + s.t + '\u201d');
+    parts.push(el('p', 'Caught by: ' + by.join(' ')));
+  }
+  const close = el('button', 'Close', { type: 'button', className: 'go' });
+  close.onclick = () => box.close();
+  box.replaceChildren(...parts, close); box.showModal();
+}
+$('more').onclick = ev => { if (ev.target === $('more')) $('more').close(); };
+$('form').onsubmit = ev => { ev.preventDefault(); run(); if (innerWidth <= 1040) $('said').scrollIntoView({ block: 'start' }); };
+$('form').onchange = () => { const n = boxes.filter(b => b.checked).length; $('run').disabled = !n; $('hint').textContent = n ? n + (n === 1 ? ' sentence' : ' sentences') : 'Tick a few sentences first.'; };
+start(); $('form').onchange();
+</script>
+</body>
+</html>

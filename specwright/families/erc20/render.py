@@ -6,7 +6,7 @@ A bug pattern turns a reference into an implementation that violates one named r
 from __future__ import annotations
 
 import itertools
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 REVERTS = ("string", "custom", "bare")
 
@@ -164,7 +164,3 @@ contract {name} {{
     }}
 }}
 """
-
-
-def describe(o: Options) -> dict:
-    return asdict(o)

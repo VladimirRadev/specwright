@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from specwright import neurons, protocol
+from specwright.families import FAMILIES
 from specwright.miners import TemplateMiner
-from specwright.packs import PUBLIC_ANSWER
 from specwright.validator import ValidatorState
 
 CERT = (Path(__file__).parent / "certifier_for_tests.t.sol").read_text()  # stand-in for the private suite
@@ -50,7 +50,7 @@ def wallet(hk):
 
 class Copier:
     def write_suite(self, challenge):
-        return PUBLIC_ANSWER
+        return FAMILIES[challenge.family].public_answer
 
 
 @pytest.fixture
@@ -76,7 +76,7 @@ def miner(net, hk, strategy):
 
 def test_round_lifecycle_late_copy_deregistration_and_persisted_state(net):
     ch = net.ch
-    owner = neurons.Owner(ch, wallet("owner"), net.pub, window=20, reveal_window=10, answer=CERT, p_shown_mutant=0.0)
+    owner = neurons.Owner(ch, wallet("owner"), net.pub, window=20, reveal_window=10, answers={"erc20": CERT}, p_shown_mutant=0.0)
     info = owner.step()
     assert info.round == 1 and owner.step() is None  # the round is open: nothing to do
     assert miner(net, "honest", TemplateMiner(extended=True)).step() == "committed"
@@ -109,8 +109,22 @@ def test_round_lifecycle_late_copy_deregistration_and_persisted_state(net):
     assert owner.step().round == 2
 
 
+def test_a_delayed_miner_hands_in_after_the_others(net):
+    """The sybil's copy must come second in the first round of a new kind, when no validator remembers the original yet."""
+    info = neurons.Owner(net.ch, wallet("owner"), net.pub, window=20, reveal_window=10, answers={"erc20": CERT}).step()
+    late = neurons.Miner(net.ch, wallet("silent"), TemplateMiner(extended=True), net.pub, net.tmp / "late.json", file_root=net.www, delay=5)
+    opened = net.ch.block
+    assert late.step() is None and miner(net, "honest", TemplateMiner(extended=True)).step() == "committed"
+    net.ch.block = opened + 4
+    assert late.step() is None
+    net.ch.block = opened + 5
+    assert late.step() == "committed" and late.step() is None
+    net.ch.block = info.deadline + 1
+    assert late.step() == "revealed"
+
+
 def test_hidden_set_that_opens_before_the_deadline_rejects_the_round(net):
-    owner = neurons.Owner(net.ch, wallet("owner"), net.pub, window=20, reveal_window=10, margin=-120, answer=CERT)
+    owner = neurons.Owner(net.ch, wallet("owner"), net.pub, window=20, reveal_window=10, margin=-120, answers={"erc20": CERT})
     info = owner.step()
     net.ch.block = info.reveal_end + 1
     rep = net.val.step()
@@ -119,7 +133,7 @@ def test_hidden_set_that_opens_before_the_deadline_rejects_the_round(net):
 
 
 def test_failed_weight_call_keeps_the_round_and_retries(net, monkeypatch):
-    info = neurons.Owner(net.ch, wallet("owner"), net.pub, window=20, reveal_window=10, margin=-120, answer=CERT).step()
+    info = neurons.Owner(net.ch, wallet("owner"), net.pub, window=20, reveal_window=10, margin=-120, answers={"erc20": CERT}).step()
     net.ch.block = info.reveal_end + 1
     monkeypatch.setattr(net.ch, "set_weights", lambda w, by_uid: (_ for _ in ()).throw(RuntimeError("pool rejected")))
     with pytest.raises(RuntimeError):
@@ -145,7 +159,7 @@ def test_round_is_scored_even_after_the_owner_starts_the_next_one(net):
     # Testnet 698 lost rounds 4-6, 13, 20, 27 and 28 this way: the owner posts round N+1 five blocks after round
     # N's reveal window, and a validator whose poll came later replaced the unscored round N with round N+1.
     ch = net.ch
-    owner = neurons.Owner(ch, wallet("owner"), net.pub, window=20, reveal_window=10, margin=-120, answer=CERT)
+    owner = neurons.Owner(ch, wallet("owner"), net.pub, window=20, reveal_window=10, margin=-120, answers={"erc20": CERT})
     first = owner.step()
     assert net.val.step() is None  # round 1 seen while it is open
     ch.block = first.reveal_end + 1
@@ -161,7 +175,7 @@ def test_round_is_scored_even_after_the_owner_starts_the_next_one(net):
 
 def test_round_that_cannot_be_scored_for_a_whole_round_is_given_up(net, monkeypatch):
     ch = net.ch
-    owner = neurons.Owner(ch, wallet("owner"), net.pub, window=20, reveal_window=10, margin=-120, answer=CERT)
+    owner = neurons.Owner(ch, wallet("owner"), net.pub, window=20, reveal_window=10, margin=-120, answers={"erc20": CERT})
     first = owner.step()
     net.val.step()
     monkeypatch.setattr(net.val, "score", lambda *a: (_ for _ in ()).throw(RuntimeError("gist unreachable")))
@@ -182,6 +196,6 @@ def test_owner_seals_past_the_deadline_when_blocks_are_slower_than_12_s(net, mon
     ch = net.ch
     ch.block = 1000
     monkeypatch.setattr(ch, "timestamp", lambda block=None: T0 + 15.0 * (ch.block if block is None else block))
-    info = neurons.Owner(ch, wallet("owner"), net.pub, window=297, reveal_window=60, answer=CERT).step()
+    info = neurons.Owner(ch, wallet("owner"), net.pub, window=297, reveal_window=60, answers={"erc20": CERT}).step()
     sealed = (net.www / f"round{info.round}-hidden.tle").read_text()
     assert protocol.timelock_ok(protocol.sealed_round(sealed), ch.timestamp(info.deadline))

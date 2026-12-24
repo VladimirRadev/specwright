@@ -11,12 +11,13 @@ import base64
 import json
 import sys
 import time
+from collections import Counter
 from html import escape
 from pathlib import Path
 from string import Template
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_rounds import MINERS, ROOT, cell, headline, names, table, utc  # noqa: E402  (also puts the repository on sys.path)
+from check_rounds import MINERS, ROOT, cell, headline, names, table, utc, word  # noqa: E402  (also puts the repository on sys.path)
 
 from specwright.protocol import parse_pack_commitment  # noqa: E402
 from specwright.replay import played  # noqa: E402
@@ -48,7 +49,8 @@ CAUSES = {  # last round before the pause -> what happened, only where our recor
     195: "A command for another project on our computer stopped all eight processes by mistake. Since then a guard starts them again within ten minutes.",
 }
 EXPLORER = "https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/"
-TOP = 0.42  # points at the upper edge of a row
+TOP = 0.42  # points at the upper edge of a row, unless a round gave more
+NUMBERS = ("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")
 
 
 def why(entry: dict) -> str:
@@ -68,6 +70,15 @@ def pauses(data: dict) -> list[tuple[int, int, int]]:
     rounds = data["rounds"]
     starts = [r["opened_time"] for r in rounds[1:]] + [data["running"]["opened_time"] if data["running"] else data["head_time"]]
     return [(r["round"], r["closed_time"], t) for r, t in zip(rounds, starts) if t - r["closed_time"] > PAUSE]
+
+
+def kinds(rounds: list[dict]) -> str:
+    """Which kinds of programs the rounds were about, counted from the data."""
+    count = Counter(filter(None, map(word, rounds)))
+    if len(count) == 1:
+        return f"There is one kind of program so far: a {next(iter(count))} contract."
+    parts = [f"{'an' if w[0] in 'aeiou' else 'a'} {w} ({n} round{'s' * (n != 1)})" for w, n in count.items()]
+    return f"{NUMBERS[len(count)]} kinds of programs so far: {', '.join(parts[:-1])} and {parts[-1]}."
 
 
 def url_of(entry: dict) -> str | None:
@@ -102,13 +113,14 @@ def build(data: dict, template: str, evidence: Path) -> str:
     bands = "".join(f'<rect class="gap" x="{x(a)}" y="0" width="{round(x(b) - x(a), 2)}" height="100"/>' for _, a, b in gaps)
     after_gap = {n for n, _, _ in gaps}
 
+    top = max(TOP, *(e["score"] for r in rounds for h in map(hotkeys.get, WHO) if (e := r["entries"].get(h))))
     rows = []
     for role, (name, what) in WHO.items():
         path, pen, points, tries = [], "M", [], 0
         for r in rounds:
             e = r["entries"].get(hotkeys[role])
             if played(e):
-                path.append(f"{pen}{x(r['closed_time'])},{round(94 - e['score'] / TOP * 88, 2)}")
+                path.append(f"{pen}{x(r['closed_time'])},{round(94 - e['score'] / top * 88, 2)}")
                 pen, tries = "L", tries + 1
                 points.append(e["score"])
             if not played(e) or r["round"] in after_gap:
@@ -157,7 +169,7 @@ def build(data: dict, template: str, evidence: Path) -> str:
     public = [r["entries"]["public answer suite"]["score"] for r in rounds
               if played(r["entries"].get(hotkeys["miner1"])) and "public answer suite" in r["entries"]]
     who = [hotkeys[role] for role in WHO]
-    small = [{"n": r["round"], "o": r["opened_time"], "c": r["closed_time"], "b": r["opened_block"], "x": r["rejected"],
+    small = [{"n": r["round"], "k": word(r), "o": r["opened_time"], "c": r["closed_time"], "b": r["opened_block"], "x": r["rejected"],
               "u": parse_pack_commitment(r["commitment"]).base_url + f"/round{r['round']}",
               "e": [(e := r["entries"].get(h)) and {"s": e["score"], "t": why(e), "b": e.get("block"), "f": e["commitment"].split(":")[2], "u": url_of(e) if played(e) else None}
                     for h in who]} for r in rounds]
@@ -168,7 +180,9 @@ def build(data: dict, template: str, evidence: Path) -> str:
     shown = {"rounds": small, "who": [name for name, _ in WHO.values()], "from": start, "to": end, "read": end, "explorer": EXPLORER}
     logo = base64.b64encode((ROOT / "docs/logo.png").read_bytes()).decode()
     return Template(template).substitute(
-        headline=escape(title), logo=f"data:image/png;base64,{logo}", netuid=data["netuid"],
+        headline=escape(title), kinds=escape(kinds(rounds)),
+        jumps=" The kind of program changes from round to round, and with it how much can be earned." if len({word(r) for r in rounds} - {""}) > 1 else "",
+        logo=f"data:image/png;base64,{logo}", netuid=data["netuid"],
         last_round=rounds[-1]["round"], last_closed=utc(rounds[-1]["closed_time"]), last_time=rounds[-1]["closed_time"],
         first_day=time.strftime("%d %B", time.gmtime(start)).lstrip("0"), now=now, read=utc(end), read_time=end,
         axis=axis, rows="\n".join(rows) + off, gap_text=gap_text, table=html_table,
