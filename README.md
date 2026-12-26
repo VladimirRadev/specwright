@@ -43,9 +43,10 @@ reason the mechanism predicts. See [Live testnet](#live-testnet-netuid-698), or
 **Pitch deck (10 slides, PDF):** [docs/specwright-pitch-deck.pdf](docs/specwright-pitch-deck.pdf): the mistake, the game, how a
 round works, attacks, how to check us, why Bittensor, the plan for customers, what is missing.
 
-**Demo video (3:51):** https://youtu.be/t-NgT4EAwK4 (the problem, the mechanism, the live testnet subnet 698, the
-validator reports, weights and incentive on chain, buyers, economics, the difference from Proven; real terminal output
-only). Earlier cut (2:18, local chain, static check, sandbox, timelock): https://youtu.be/AZyTythr4Qw.
+**Video (3:04):** https://youtu.be/oxgfKafHEU4 (the mistake, one round played on the real page, who is paid, four cheaters with zero
+points, how to check us, what is missing). For the technical side: https://youtu.be/t-NgT4EAwK4 (3:51, the live testnet
+subnet, the validator reports, weights and incentive on chain; real terminal output only, from the time of token rounds
+only), and the first cut https://youtu.be/AZyTythr4Qw (2:18, local chain, static check, sandbox, timelock).
 
 ## Live testnet (NetUID 698)
 
